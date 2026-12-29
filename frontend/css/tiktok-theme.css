@@ -1,0 +1,260 @@
+/* Tikk 2 v8 — Clean TikTok-Style Black & White Selectable Theme */
+
+:root {
+  --tt-pink: #fe2c55;
+  --tt-cyan: #25f4ee;
+  --tt-bg: #ffffff;
+  --tt-surface: #f1f1f2;
+  --tt-surface-2: #e8e8ea;
+  --tt-text: #161823;
+  --tt-muted: #6e7280;
+  --tt-line: rgba(22, 24, 35, 0.1);
+  --tt-nav-bg: #ffffff;
+  --tt-nav-text: #161823;
+  --tt-nav-muted: #8a8b91;
+}
+
+body[data-theme="dark"] {
+  --tt-bg: #000000;
+  --tt-surface: #141416;
+  --tt-surface-2: #1f1f23;
+  --tt-text: #ffffff;
+  --tt-muted: #a1a3ad;
+  --tt-line: rgba(255, 255, 255, 0.12);
+  --tt-nav-bg: #000000;
+  --tt-nav-text: #ffffff;
+  --tt-nav-muted: #8a8b91;
+}
+
+html, body, .app-shell {
+  background: var(--tt-bg) !important;
+  color: var(--tt-text) !important;
+}
+
+/* Splash screen clean B&W */
+.splash {
+  background: #000000 !important;
+}
+.splash h1 {
+  background: none !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  text-shadow: -2px 0 0 var(--tt-cyan), 2px 0 0 var(--tt-pink);
+}
+
+/* Non-feed views follow selected Light/Dark theme */
+.view:not(#view-home) {
+  background: var(--tt-bg) !important;
+  color: var(--tt-text) !important;
+}
+.view:not(#view-home) .card {
+  background: var(--tt-surface) !important;
+  border: 1px solid var(--tt-line) !important;
+  color: var(--tt-text) !important;
+  box-shadow: none !important;
+}
+.view:not(#view-home) .muted {
+  color: var(--tt-muted) !important;
+}
+.view:not(#view-home) input,
+.view:not(#view-home) select,
+.view:not(#view-home) textarea {
+  background: var(--tt-bg) !important;
+  color: var(--tt-text) !important;
+  border: 1px solid var(--tt-line) !important;
+}
+.view:not(#view-home) .btn {
+  background: var(--tt-pink) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  border-radius: 999px !important;
+}
+.view:not(#view-home) .btn-secondary {
+  background: var(--tt-surface) !important;
+  color: var(--tt-text) !important;
+  border: 1px solid var(--tt-line) !important;
+  border-radius: 999px !important;
+}
+.view:not(#view-home) .page-title {
+  color: var(--tt-text) !important;
+}
+
+/* Theme switcher pill */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--tt-line);
+  background: var(--tt-surface);
+  color: var(--tt-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Home Feed stays sleek fullscreen black like TikTok */
+#view-home {
+  background: #000000 !important;
+  color: #ffffff !important;
+}
+.home-topbar {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, transparent 100%) !important;
+}
+.home-tab {
+  color: rgba(255, 255, 255, 0.72) !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.home-tab.active {
+  color: #ffffff !important;
+}
+.home-tab.active::after {
+  background: #ffffff !important;
+  height: 3px !important;
+  left: 25% !important;
+  right: 25% !important;
+}
+.live-pill-top {
+  background: rgba(254, 44, 85, 0.92) !important;
+  color: #fff !important;
+  font-size: 11px !important;
+}
+
+/* Clean Floating TikTok Action Rail (NO heavy dark circles!) */
+.action-rail {
+  gap: 14px !important;
+  bottom: 20px !important;
+  inset-inline-end: 8px !important;
+}
+.rail-avatar {
+  border: 2px solid #ffffff !important;
+  background: #222 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+}
+.rail-follow-plus {
+  background: var(--tt-pink) !important;
+  color: #ffffff !important;
+  border: 2px solid #ffffff !important;
+  width: 22px !important;
+  height: 22px !important;
+  font-size: 14px !important;
+  bottom: -8px !important;
+}
+.rail-btn {
+  color: #ffffff !important;
+  gap: 2px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7) !important;
+}
+.rail-btn .ico {
+  width: 40px !important;
+  height: 40px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  color: #ffffff !important;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.65));
+  transition: transform 0.16s cubic-bezier(0.17, 0.89, 0.32, 1.49), color 0.16s ease;
+}
+.rail-btn .ico svg {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+.rail-btn.liked .ico {
+  color: var(--tt-pink) !important;
+  transform: scale(1.16);
+}
+.rail-btn.liked .ico svg path {
+  fill: var(--tt-pink) !important;
+  stroke: var(--tt-pink) !important;
+}
+.rail-btn.bookmarked .ico {
+  color: #face15 !important;
+}
+.rail-btn.bookmarked .ico svg path {
+  fill: #face15 !important;
+  stroke: #face15 !important;
+}
+.rail-btn:active .ico {
+  transform: scale(0.86) !important;
+}
+
+/* Video meta crisp white TikTok style */
+.video-author {
+  color: #ffffff !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+.badge-source {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+.badge-verified {
+  color: var(--tt-cyan) !important;
+}
+.video-caption,
+.video-music {
+  color: rgba(255, 255, 255, 0.94) !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+/* Bottom Navigation — sleek flat B&W with signature TikTok + button */
+.bottom-nav {
+  background: var(--tt-nav-bg) !important;
+  border-top: 1px solid var(--tt-line) !important;
+}
+body.on-home-view .bottom-nav {
+  background: #000000 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+.nav-btn {
+  color: var(--tt-nav-muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  gap: 3px !important;
+}
+.nav-btn.active {
+  color: var(--tt-nav-text) !important;
+}
+body.on-home-view .nav-btn {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+body.on-home-view .nav-btn.active {
+  color: #ffffff !important;
+}
+.nav-btn .ico svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+/* Signature TikTok Create Pill (+) */
+.nav-create-pill {
+  width: 46px !important;
+  height: 30px !important;
+  border-radius: 9px !important;
+  background: #161823 !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: -3px 0 0 var(--tt-cyan), 3px 0 0 var(--tt-pink) !important;
+  font-size: 22px !important;
+  font-weight: 700 !important;
+}
+body.on-home-view .nav-create-pill,
+body[data-theme="dark"] .nav-create-pill {
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+
+/* Clean White/Dark Sheet */
+.sheet {
+  background: var(--tt-bg) !important;
+  color: var(--tt-text) !important;
+  border-top: 1px solid var(--tt-line) !important;
+}

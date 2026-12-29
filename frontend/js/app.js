@@ -111,6 +111,7 @@
   });
 
   function switchView(name) {
+    document.body.classList.toggle("on-home-view", name === "home");
     $$(".view").forEach((v) => v.classList.remove("active"));
     $(`#view-${name}`).classList.add("active");
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === name));
@@ -415,19 +416,19 @@
                 }
               </div>
               <button class="rail-btn ${p.liked ? "liked" : ""}" data-like-id="${p.id}">
-                <span class="ico">♥</span><span class="cnt">${formatCount(p.likes_count)}</span>
+                <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="cnt">${formatCount(p.likes_count)}</span>
               </button>
               <button class="rail-btn" data-comment-id="${p.id}">
-                <span class="ico">💬</span><span class="cnt">${formatCount(p.comments_count)}</span>
+                <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span><span class="cnt">${formatCount(p.comments_count)}</span>
               </button>
               <button class="rail-btn ${p.bookmarked ? "bookmarked" : ""}" data-bookmark-id="${p.id}">
-                <span class="ico">🔖</span>
+                <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span><span class="cnt">حفظ</span>
               </button>
               <button class="rail-btn" data-share-id="${p.id}">
-                <span class="ico">↗</span>
+                <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 5v4C7 10 4 15 3 20c2.5-3.5 6-5.1 11-5.1V19l7-7-7-7z"/></svg></span><span class="cnt">مشاركة</span>
               </button>
               <button class="rail-btn" data-report-id="${p.id}" data-report-user="${p.user_id}">
-                <span class="ico">⋯</span>
+                <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></span>
               </button>
             </div>
           </article>`;
@@ -1144,4 +1145,17 @@
   }
 
   boot();
+
+  // v8 Selectable Black & White Theme Toggle
+  const applyTheme = (th) => {
+    const mode = th === "dark" ? "dark" : "light";
+    document.body.dataset.theme = mode;
+    localStorage.setItem("tikk_theme", mode);
+    const tb = $("#btn-theme-toggle");
+    if (tb) tb.textContent = mode === "dark" ? "☀️ أبيض" : "🌙 أسود";
+  };
+  applyTheme(localStorage.getItem("tikk_theme") || "light");
+  $("#btn-theme-toggle")?.addEventListener("click", () => {
+    applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark");
+  });
 })();
