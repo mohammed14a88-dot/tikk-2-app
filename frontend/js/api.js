@@ -1,4 +1,11 @@
 window.TikkAPI = (() => {
+  const LIVE_ORIGIN = "https://tikk-2-app.onrender.com";
+  const isCapacitorApp =
+    window.location.protocol === "capacitor:" ||
+    (window.location.hostname === "localhost" && !window.location.port);
+  const API_BASE = isCapacitorApp ? LIVE_ORIGIN : "";
+  const apiUrl = (p) => (p.startsWith("http") ? p : `${API_BASE}${p}`);
+
   const getToken = () => localStorage.getItem("tikk_token") || "";
   const setToken = (tok) => (tok ? localStorage.setItem("tikk_token", tok) : localStorage.removeItem("tikk_token"));
 
@@ -6,7 +13,7 @@ window.TikkAPI = (() => {
     const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
     const tok = getToken();
     if (tok) headers["Authorization"] = `Bearer ${tok}`;
-    const res = await fetch(path, Object.assign({}, options, { headers }));
+    const res = await fetch(apiUrl(path), Object.assign({}, options, { headers }));
     let data = {};
     try {
       data = await res.json();
@@ -21,6 +28,8 @@ window.TikkAPI = (() => {
   }
 
   return {
+    API_BASE,
+    apiUrl,
     getToken,
     setToken,
     health: () => request("/api/health"),
@@ -47,6 +56,9 @@ window.TikkAPI = (() => {
     follow: (uid) => request(`/api/users/${uid}/follow`, { method: "POST", body: "{}" }),
     block: (uid) => request(`/api/users/${uid}/block`, { method: "POST", body: "{}" }),
     report: (body) => request("/api/reports", { method: "POST", body: JSON.stringify(body) }),
+    reportCategories: () => request("/api/report-categories"),
+    submitAppeal: (body) => request("/api/appeals", { method: "POST", body: JSON.stringify(body) }),
+    myAppeals: () => request("/api/appeals/me"),
     notifications: () => request("/api/notifications"),
     markNotificationsRead: () => request("/api/notifications/read", { method: "POST", body: "{}" }),
     threads: () => request("/api/messages/threads"),

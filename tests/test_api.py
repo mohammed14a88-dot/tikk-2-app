@@ -127,7 +127,7 @@ def run_tests():
             st, rpt = req("/api/reports", "POST", {"target_type": "post", "target_id": pid_pub, "reason": "spam"}, tok_b)
             assert st == 201
             st, adm = req("/api/auth/login", "POST", {"email": "admin@tikk.app", "password": "TestAdmin123!"})
-            assert st == 200 and adm["user"]["role"] == "admin"
+            assert st == 200 and adm["user"]["role"] in ("owner", "admin")
             tok_adm = adm["token"]
             st, ov = req("/api/admin/overview", "GET", token=tok_adm)
             assert st == 200 and ov["stats"]["open_reports"] == 1
@@ -164,7 +164,53 @@ def run_tests():
             assert st == 400, yt_bad
             st, yt_ok = req("/api/admin/youtube-embed", "POST", {"url": "https://www.youtube.com/shorts/dQw4w9WgXcQ", "caption": "Official Embed Test", "country": "IQ", "language": "ar"}, tok_adm)
             assert st == 201 and yt_ok["post"]["source_type"] == "youtube_embed", yt_ok
-            print("ALL 9 TIKK 2 END-TO-END TEST SUITES + YOUTUBE EMBED PASSED!")
+            # 10. v7 Automated Safety, Child Protection Priority, Appeals & Moderator RBAC
+            st, mstat = req("/api/admin/moderation-status", "GET", token=tok_adm)
+            assert st == 200 and mstat["engines"]["builtin_filter"]["enabled"] is True, mstat
+            assert mstat["role"] == "owner", mstat
+
+            st, bad_csam = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "csam test link"}, tok_a)
+            assert st == 400 and bad_csam.get("code") == "POLICY_VIOLATION" and bad_csam.get("severity") == "critical", bad_csam
+
+            st, bad_nude = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "فيديو اباحي جديد"}, tok_a)
+            assert st == 400 and bad_nude.get("code") == "POLICY_VIOLATION" and bad_nude.get("severity") == "high", bad_nude
+
+            st, bad_cmt = req(f"/api/posts/{yt_ok['post']['id']}/comments", "POST", {"content": "porn link"}, tok_a)
+            assert st == 400 and bad_cmt.get("code") == "POLICY_VIOLATION", bad_cmt
+
+            st, rpt_norm = req("/api/reports", "POST", {"target_type": "post", "target_id": yt_ok["post"]["id"], "category": "spam_scam", "reason": "spam"}, tok_a)
+            assert st == 201 and rpt_norm["priority"] == "normal", rpt_norm
+
+            st, rpt_crit = req("/api/reports", "POST", {"target_type": "post", "target_id": yt_ok["post"]["id"], "category": "child_safety", "reason": "risk to child"}, tok_a)
+            assert st == 201 and rpt_crit["priority"] == "critical", rpt_crit
+
+            st, ov2 = req("/api/admin/overview", "GET", token=tok_adm)
+            assert st == 200 and ov2["stats"]["critical_reports"] >= 1, ov2
+            assert ov2["stats"]["auto_blocks"] >= 3, ov2
+            assert ov2["reports"][0]["priority"] == "critical", ov2["reports"][0]
+
+            # Hide post then appeal and approve to restore
+            st, _ = req(f"/api/admin/reports/{rpt_crit['id']}/action", "POST", {"action": "hide_post"}, tok_adm)
+            assert st == 200
+            st, apl = req("/api/appeals", "POST", {"target_type": "post", "target_id": yt_ok["post"]["id"], "message": "الفيديو عائلي ومناسب للجميع"}, tok_a)
+            assert st == 201 and apl["status"] == "open", apl
+            st, apl_res = req(f"/api/admin/appeals/{apl['id']}/action", "POST", {"decision": "approve", "note": "تمت المراجعة"}, tok_adm)
+            assert st == 200 and apl_res["status"] == "approved", apl_res
+
+            # Promote user to moderator & verify RBAC
+            st, mod_u = req("/api/auth/register", "POST", {"username": "mod_helper", "email": "mod@tikk.app", "password": "Password123!", "display_name": "Mod Helper"})
+            assert st == 201, mod_u
+            tok_mod = mod_u["token"]
+            st, forb = req("/api/admin/overview", "GET", token=tok_mod)
+            assert st == 403, forb
+            st, prom = req("/api/admin/moderators", "POST", {"identifier": "mod@tikk.app", "role": "moderator"}, tok_adm)
+            assert st == 200 and prom["role"] == "moderator", prom
+            st, ov_mod = req("/api/admin/overview", "GET", token=tok_mod)
+            assert st == 200 and ov_mod["role"] == "moderator", ov_mod
+            st, mod_block = req("/api/admin/moderators", "GET", token=tok_mod)
+            assert st == 403, mod_block
+
+            print("ALL 10 TIKK 2 (v7) END-TO-END TEST SUITES PASSED!")
 
         finally:
             proc.terminate()

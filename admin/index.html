@@ -3,101 +3,187 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tikk 2 Admin — الإدارة، الإعلانات والمبدعين</title>
+  <title>Tikk 2 Safety & Admin — الرقابة الذكية وحماية الأطفال</title>
   <style>
-    body { margin:0; font-family: system-ui, sans-serif; background:#07090f; color:#f5f7ff; padding:24px; }
-    .wrap { max-width:1020px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+    body { margin:0; font-family: system-ui, sans-serif; background:#07090f; color:#f5f7ff; padding:20px; }
+    .wrap { max-width:1100px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
     .card { background:linear-gradient(155deg,#161c2e,#0c101b); border:1px solid rgba(0,240,255,0.16); border-radius:16px; padding:18px; box-shadow:0 12px 30px rgba(0,0,0,0.45); }
-    .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
-    .stat { background:#192033; padding:14px; border-radius:12px; text-align:center; border:1px solid rgba(255,255,255,0.08); }
-    .stat b { font-size:26px; color:#00f0ff; display:block; }
+    .card.critical-border { border-color: rgba(255,46,99,0.5); }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+    .stat { background:#192033; padding:12px; border-radius:12px; text-align:center; border:1px solid rgba(255,255,255,0.08); }
+    .stat b { font-size:24px; color:#00f0ff; display:block; }
+    .stat.danger b { color:#ff4d79; }
+    .stat.ok b { color:#22c55e; }
     .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    input, select, button { padding:9px 12px; border-radius:9px; border:1px solid rgba(255,255,255,0.16); background:#192033; color:#fff; font-family:inherit; }
+    .engines { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin-top:10px; }
+    .eng { background:#121829; border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:12px; font-size:13px; }
+    .eng.on { border-color: rgba(34,197,94,0.5); }
+    .badge { display:inline-block; padding:3px 8px; border-radius:999px; font-size:11px; font-weight:800; }
+    .b-critical { background:#ff1e56; color:#fff; }
+    .b-high { background:#f59e0b; color:#090b10; }
+    .b-normal { background:#334155; color:#e2e8f0; }
+    .b-on { background:rgba(34,197,94,0.2); color:#4ade80; border:1px solid rgba(34,197,94,0.4); }
+    .b-off { background:rgba(148,163,184,0.15); color:#94a3b8; border:1px solid rgba(148,163,184,0.3); }
+    input, select, button { padding:8px 11px; border-radius:9px; border:1px solid rgba(255,255,255,0.16); background:#192033; color:#fff; font-family:inherit; font-size:13px; }
     button { background:linear-gradient(135deg,#00f0ff,#ff2e63); color:#06090f; font-weight:800; border:none; cursor:pointer; }
+    button.sec { background:#1e293b; color:#e2e8f0; border:1px solid rgba(255,255,255,0.18); }
     button.danger { background:rgba(255,46,99,0.2); color:#ff6b8f; border:1px solid rgba(255,46,99,0.45); }
-    table { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
-    th, td { padding:9px; border-bottom:1px solid rgba(255,255,255,0.08); text-align:start; }
+    button.ok { background:rgba(34,197,94,0.2); color:#4ade80; border:1px solid rgba(34,197,94,0.45); }
+    table { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:10px; }
+    th, td { padding:8px; border-bottom:1px solid rgba(255,255,255,0.08); text-align:start; vertical-align:top; }
+    .table-wrap { overflow-x:auto; }
+    h1 { font-size:22px; margin:0; }
+    h3 { margin:0 0 8px 0; font-size:16px; }
+    .muted { color:#94a3b8; font-size:12px; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>لوحة تحكم تكك 2 — Tikk 2 Admin</h1>
+    <div class="row" style="justify-content:space-between;">
+      <h1>🛡️ لوحة الرقابة الذكية وحماية الأطفال — تكك 2</h1>
+      <span id="role-badge" class="badge b-normal" style="display:none;"></span>
+    </div>
+
     <div id="login-card" class="card">
       <div class="row">
-        <input id="email" value="admin@tikk.app" placeholder="Admin Email" />
-        <input id="pass" type="password" placeholder="Admin Password" />
-        <button onclick="login()">دخول الإدارة</button>
+        <input id="email" value="admin@tikk.app" placeholder="البريد الإلكتروني" />
+        <input id="pass" type="password" placeholder="كلمة المرور" />
+        <button onclick="login()">دخول المالك / المشرف</button>
       </div>
-      <div id="login-msg" style="margin-top:8px;color:#ff6b8f;"></div>
+      <div id="login-msg" style="margin-top:8px;color:#ff6b8f;font-size:13px;"></div>
     </div>
 
     <div id="dash" style="display:none;flex-direction:column;gap:16px;">
       <div class="stats" id="stats"></div>
 
-      <!-- ADS MANAGER -->
+      <!-- AUTOMATED AI SAFETY ENGINE STATUS -->
       <div class="card">
-        <h3>📢 إدارة الإعلانات المموّلة (Ads Manager)</h3>
-        <div class="row">
-          <input id="ad-title" placeholder="عنوان الإعلان" />
-          <input id="ad-sponsor" placeholder="اسم المعلن" />
-          <input id="ad-desc" placeholder="وصف مختصر" />
-          <input id="ad-url" placeholder="الرابط https://..." />
-          <input id="ad-cta" value="اكتشف المزيد" style="width:130px;" />
-          <button onclick="createAd()">+ إضافة إعلان</button>
-        </div>
-        <table><thead><tr><th>العنوان</th><th>المعلن</th><th>الظهور</th><th>النقرات</th><th>إجراء</th></tr></thead><tbody id="ads-body"></tbody></table>
+        <h3>🤖 حالة محركات الحماية التلقائية (24/7 بدون تدخل بشري)</h3>
+        <div class="muted">الطبقة الأولى مجانية وتعمل فوراً 24 ساعة. عند إضافة مفتاح Gemini أو OpenAI في إعدادات السيرفر (Render) يتفعل الفحص الذكي المتقدم تلقائياً.</div>
+        <div class="engines" id="engines-box"></div>
       </div>
 
-      <!-- CREATORS MANAGER -->
-      <div class="card">
-        <h3>⭐ إضافة وتوثيق المبدعين (Creators Manager)</h3>
-        <div class="row">
-          <input id="cr-user" placeholder="username (e.g. ali_creator)" />
-          <input id="cr-name" placeholder="الاسم المعروض" />
-          <input id="cr-country" value="IQ" style="width:65px;" />
-          <select id="cr-lang"><option value="ar">ar</option><option value="ku">ku</option><option value="en">en</option></select>
-          <input id="cr-bio" placeholder="نبذة عن المبدع" />
-          <button onclick="addCreator()">+ إضافة / توثيق مبدع</button>
+      <!-- PRIORITY REPORTS QUEUE -->
+      <div class="card critical-border">
+        <h3>🚨 طابور البلاغات (الأخطر أولاً — حماية الأطفال في الأعلى)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>الأولوية</th><th>الفئة</th><th>النوع</th><th>السبب</th><th>المُبلّغ</th><th>الحالة</th><th>إجراء</th></tr>
+            </thead>
+            <tbody id="reports-body"></tbody>
+          </table>
         </div>
-        <div id="cr-msg" style="margin-top:8px;color:#00f0ff;font-size:13px;"></div>
       </div>
 
-      <!-- YOUTUBE SHORTS OFFICIAL EMBED -->
+      <!-- APPEALS QUEUE -->
       <div class="card">
-        <h3>▶️ إضافة فيديو YouTube Shorts (تضمين رسمي)</h3>
-        <div class="row">
-          <input id="yt-url" placeholder="رابط YouTube أو Shorts (https://youtube.com/shorts/...)" style="flex:2;" />
-          <input id="yt-caption" placeholder="وصف الفيديو" style="flex:1.5;" />
-          <input id="yt-tags" value="#Shorts,#Tikk2" style="width:120px;" />
-          <input id="yt-country" value="IQ" style="width:60px;" />
-          <select id="yt-lang"><option value="ar">ar</option><option value="ku">ku</option><option value="en">en</option></select>
-          <button onclick="addYouTubeEmbed()">+ إضافة الفيديو</button>
+        <h3>⚖️ طلبات الاستئناف (Appeals)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>المستخدم</th><th>النوع</th><th>الرسالة</th><th>الحالة</th><th>إجراء</th></tr>
+            </thead>
+            <tbody id="appeals-body"></tbody>
+          </table>
         </div>
-        <div id="yt-msg" style="margin-top:8px;color:#00f0ff;font-size:13px;"></div>
       </div>
 
-      <!-- GLOBAL CONTENT SYNC -->
-      <div class="card">
-        <h3>🌍 مزامنة الفيديوهات القصيرة المرخّصة (Official APIs)</h3>
+      <!-- MODERATORS MANAGER (OWNER/ADMIN ONLY) -->
+      <div class="card" id="mods-card" style="display:none;">
+        <h3>👮 إدارة المشرفين (للمالك فقط)</h3>
         <div class="row">
-          <select id="prov"><option value="pexels">Pexels API</option><option value="pixabay">Pixabay API</option></select>
-          <input id="query" value="nature" placeholder="Topic" />
-          <input id="lang" value="en" style="width:65px;" />
-          <input id="country" value="US" style="width:65px;" />
-          <button onclick="syncGlobal()">مزامنة الآن</button>
+          <input id="mod-id" placeholder="إيميل أو @username للمستخدم" style="flex:1;min-width:200px;" />
+          <select id="mod-role">
+            <option value="moderator">ترقية إلى مشرف (moderator)</option>
+            <option value="user">إرجاع إلى مستخدم عادي (user)</option>
+          </select>
+          <button onclick="setModerator()">تحديث الصلاحية</button>
         </div>
-        <div id="sync-out" style="margin-top:8px;color:#98a2b8;"></div>
+        <div id="mod-msg" style="margin-top:8px;color:#00f0ff;font-size:13px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>الاسم</th><th>اليوزر</th><th>الإيميل</th><th>الصلاحية</th></tr></thead>
+            <tbody id="mods-body"></tbody>
+          </table>
+        </div>
       </div>
 
-      <!-- REPORTS QUEUE -->
+      <!-- AUDIT LOG -->
       <div class="card">
-        <h3>🛡️ البلاغات (Moderation Queue)</h3>
-        <table><thead><tr><th>النوع</th><th>المعرّف</th><th>السبب</th><th>المُبلّغ</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody id="reports-body"></tbody></table>
+        <h3>📜 سجل قرارات الرقابة (التلقائية والبشرية)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>المنفّذ</th><th>المحرك</th><th>الإجراء</th><th>الفئة</th><th>الخطورة</th><th>تفاصيل</th></tr></thead>
+            <tbody id="logs-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- OWNER-ONLY TOOLS -->
+      <div id="owner-tools" style="display:none;flex-direction:column;gap:16px;">
+        <div class="card">
+          <h3>📢 إدارة الإعلانات المموّلة (Ads Manager)</h3>
+          <div class="row">
+            <input id="ad-title" placeholder="عنوان الإعلان" />
+            <input id="ad-sponsor" placeholder="اسم المعلن" />
+            <input id="ad-desc" placeholder="وصف مختصر" />
+            <input id="ad-url" placeholder="الرابط https://..." />
+            <input id="ad-cta" value="اكتشف المزيد" style="width:130px;" />
+            <button onclick="createAd()">+ إضافة إعلان</button>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>العنوان</th><th>المعلن</th><th>الظهور</th><th>النقرات</th><th>إجراء</th></tr></thead><tbody id="ads-body"></tbody></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>⭐ إضافة وتوثيق المبدعين (Creators Manager)</h3>
+          <div class="row">
+            <input id="cr-user" placeholder="username (e.g. ali_creator)" />
+            <input id="cr-name" placeholder="الاسم المعروض" />
+            <input id="cr-country" value="IQ" style="width:65px;" />
+            <select id="cr-lang"><option value="ar">ar</option><option value="ku">ku</option><option value="en">en</option></select>
+            <input id="cr-bio" placeholder="نبذة عن المبدع" />
+            <button onclick="addCreator()">+ إضافة / توثيق مبدع</button>
+          </div>
+          <div id="cr-msg" style="margin-top:8px;color:#00f0ff;font-size:13px;"></div>
+        </div>
+
+        <div class="card">
+          <h3>▶️ إضافة فيديو YouTube Shorts (تضمين رسمي)</h3>
+          <div class="row">
+            <input id="yt-url" placeholder="رابط YouTube أو Shorts" style="flex:2;" />
+            <input id="yt-caption" placeholder="وصف الفيديو" style="flex:1.5;" />
+            <input id="yt-tags" value="#Shorts,#Tikk2" style="width:120px;" />
+            <input id="yt-country" value="IQ" style="width:60px;" />
+            <select id="yt-lang"><option value="ar">ar</option><option value="ku">ku</option><option value="en">en</option></select>
+            <button onclick="addYouTubeEmbed()">+ إضافة الفيديو</button>
+          </div>
+          <div id="yt-msg" style="margin-top:8px;color:#00f0ff;font-size:13px;"></div>
+        </div>
+
+        <div class="card">
+          <h3>🌍 مزامنة الفيديوهات القصيرة المرخّصة (Official APIs)</h3>
+          <div class="row">
+            <select id="prov"><option value="pexels">Pexels API</option><option value="pixabay">Pixabay API</option></select>
+            <input id="query" value="nature" placeholder="Topic" />
+            <input id="lang" value="en" style="width:65px;" />
+            <input id="country" value="US" style="width:65px;" />
+            <button onclick="syncGlobal()">مزامنة الآن</button>
+          </div>
+          <div id="sync-out" style="margin-top:8px;color:#98a2b8;"></div>
+        </div>
       </div>
     </div>
   </div>
+
   <script>
     let token = "";
+    let currentRole = "";
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
     async function api(p, opts={}) {
       const r = await fetch(p, { ...opts, headers: { "Content-Type":"application/json", ...(token?{Authorization:"Bearer "+token}:{}) }});
       const d = await r.json();
@@ -106,27 +192,121 @@
     }
     async function login() {
       try {
-        const res = await api("/api/auth/login", { method:"POST", body: JSON.stringify({ email: email.value, password: pass.value })});
-        if (res.user.role !== "admin") throw new Error("Admin role required");
+        const res = await api("/api/auth/login", { method:"POST", body: JSON.stringify({ email: document.getElementById("email").value, password: document.getElementById("pass").value })});
+        const role = res.user.role;
+        if (!["owner","admin","moderator"].includes(role)) throw new Error("هذا الحساب ليس مالكاً أو مشرفاً");
         token = res.token;
+        currentRole = role;
         document.getElementById("login-card").style.display = "none";
         document.getElementById("dash").style.display = "flex";
+        const rb = document.getElementById("role-badge");
+        rb.style.display = "inline-block";
+        rb.textContent = role === "owner" ? "المالك (Owner)" : role === "admin" ? "مدير (Admin)" : "مشرف (Moderator)";
+        if (role === "owner" || role === "admin") {
+          document.getElementById("mods-card").style.display = "block";
+          document.getElementById("owner-tools").style.display = "flex";
+        }
         loadAll();
       } catch (e) { document.getElementById("login-msg").textContent = e.message; }
     }
+    function prioBadge(p) {
+      if (p === "critical") return `<span class="badge b-critical">حرج (أطفال)</span>`;
+      if (p === "high") return `<span class="badge b-high">عالي</span>`;
+      return `<span class="badge b-normal">عادي</span>`;
+    }
     async function loadAll() {
-      const [d, ads] = await Promise.all([api("/api/admin/overview"), api("/api/admin/ads")]);
-      stats.innerHTML = `
-        <div class="stat"><b>${d.stats.users_count}</b>المستخدمون</div>
-        <div class="stat"><b>${d.stats.posts_count}</b>المنشورات النشطة</div>
-        <div class="stat"><b>${d.stats.open_reports}</b>بلاغات مفتوحة</div>
-        <div class="stat"><b>${d.stats.live_rooms}</b>بثوث مباشرة</div>`;
-      document.getElementById("ads-body").innerHTML = ads.items.map(a => `
-        <tr><td>${a.title}</td><td>${a.sponsor_name}</td><td>${a.impressions}</td><td>${a.clicks}</td>
-        <td><button class="danger" onclick="delAd('${a.id}')">حذف</button></td></tr>`).join("") || "<tr><td colspan='5'>لا توجد إعلانات بعد</td></tr>";
-      document.getElementById("reports-body").innerHTML = d.reports.map(r => `
-        <tr><td>${r.target_type}</td><td>${r.target_id}</td><td>${r.reason}</td><td>@${r.reporter_username}</td><td>${r.status}</td>
-        <td><button onclick="act('${r.id}','hide_post')">إخفاء</button> <button class="danger" onclick="act('${r.id}','dismiss')">تجاهل</button></td></tr>`).join("") || "<tr><td colspan='6'>لا توجد بلاغات</td></tr>";
+      const reqs = [
+        api("/api/admin/overview"),
+        api("/api/admin/appeals"),
+        api("/api/admin/moderation-logs"),
+      ];
+      const isOwner = currentRole === "owner" || currentRole === "admin";
+      if (isOwner) {
+        reqs.push(api("/api/admin/moderators"));
+        reqs.push(api("/api/admin/ads"));
+      }
+      const [d, apls, logs, mods, ads] = await Promise.all(reqs);
+      document.getElementById("stats").innerHTML = `
+        <div class="stat danger"><b>${d.stats.critical_reports || 0}</b>بلاغات أطفال حرجة</div>
+        <div class="stat"><b>${d.stats.open_reports || 0}</b>بلاغات مفتوحة</div>
+        <div class="stat"><b>${d.stats.open_appeals || 0}</b>طلبات استئناف</div>
+        <div class="stat ok"><b>${d.stats.auto_blocks || 0}</b>حظر تلقائي ذكي</div>
+        <div class="stat"><b>${d.stats.users_count || 0}</b>المستخدمون</div>
+        <div class="stat"><b>${d.stats.posts_count || 0}</b>المنشورات النشطة</div>`;
+
+      const eng = d.engines || {};
+      document.getElementById("engines-box").innerHTML = `
+        <div class="eng on">
+          <b>1) فلتر تكك 2 المدمج (مجاني)</b><br/>
+          <span class="badge b-on">مفعّل 24/7 ✅</span>
+          <div class="muted" style="margin-top:4px;">يمنع العري، المحتوى الجنسي، واستغلال الأطفال تلقائياً بالعربي والإنكليزي والكردي والتركي.</div>
+        </div>
+        <div class="eng ${eng.gemini_safety_api && eng.gemini_safety_api.enabled ? "on" : ""}">
+          <b>2) Google Gemini Safety API</b><br/>
+          ${eng.gemini_safety_api && eng.gemini_safety_api.enabled ? `<span class="badge b-on">متصل ✅</span>` : `<span class="badge b-off">غير مربوط</span>`}
+          <div class="muted" style="margin-top:4px;">المتغير: <code>GEMINI_API_KEY</code> في Render</div>
+        </div>
+        <div class="eng ${eng.openai_moderation_api && eng.openai_moderation_api.enabled ? "on" : ""}">
+          <b>3) OpenAI Omni-Moderation</b><br/>
+          ${eng.openai_moderation_api && eng.openai_moderation_api.enabled ? `<span class="badge b-on">متصل ✅</span>` : `<span class="badge b-off">غير مربوط</span>`}
+          <div class="muted" style="margin-top:4px;">المتغير: <code>OPENAI_API_KEY</code> في Render</div>
+        </div>`;
+
+      document.getElementById("reports-body").innerHTML = (d.reports || []).map(r => `
+        <tr>
+          <td>${prioBadge(r.priority || "normal")}</td>
+          <td>${esc(r.category || "other")}</td>
+          <td>${esc(r.target_type)}<br/><span class="muted">${esc(r.target_id)}</span></td>
+          <td>${esc(r.reason)}</td>
+          <td>@${esc(r.reporter_username)}</td>
+          <td>${esc(r.status)}</td>
+          <td class="row">
+            ${r.target_type === "post" ? `<button class="sec" onclick="act('${esc(r.id)}','hide_post')">إخفاء</button> <button class="danger" onclick="act('${esc(r.id)}','delete_post')">حذف</button>` : ""}
+            ${r.target_type === "user" ? `<button class="danger" onclick="act('${esc(r.id)}','ban_user')">حظر</button>` : ""}
+            <button class="sec" onclick="act('${esc(r.id)}','dismiss')">تجاهل</button>
+          </td>
+        </tr>`).join("") || "<tr><td colspan='7'>لا توجد بلاغات حالياً</td></tr>";
+
+      document.getElementById("appeals-body").innerHTML = (apls.items || []).map(a => `
+        <tr>
+          <td>@${esc(a.appellant_username)}</td>
+          <td>${esc(a.target_type)}<br/><span class="muted">${esc(a.target_id)}</span></td>
+          <td>${esc(a.message)}</td>
+          <td>${esc(a.status)}</td>
+          <td class="row">
+            ${a.status === "open" ? `<button class="ok" onclick="actAppeal('${esc(a.id)}','approve')">قبول وإرجاع</button> <button class="danger" onclick="actAppeal('${esc(a.id)}','reject')">رفض</button>` : `<span class="muted">${esc(a.reviewer_note || "تمت المراجعة")}</span>`}
+          </td>
+        </tr>`).join("") || "<tr><td colspan='5'>لا توجد طلبات استئناف</td></tr>";
+
+      document.getElementById("logs-body").innerHTML = (logs.items || []).map(l => `
+        <tr>
+          <td>${esc(l.actor_role)}</td>
+          <td><code>${esc(l.engine)}</code></td>
+          <td>${esc(l.action)}</td>
+          <td>${esc(l.category)}</td>
+          <td>${prioBadge(l.severity || "normal")}</td>
+          <td class="muted">${esc(l.details)}</td>
+        </tr>`).join("") || "<tr><td colspan='6'>لا توجد سجلات بعد</td></tr>";
+
+      if (isOwner && mods) {
+        document.getElementById("mods-body").innerHTML = (mods.items || []).map(m => `
+          <tr><td>${esc(m.display_name)}</td><td>@${esc(m.username)}</td><td>${esc(m.email)}</td><td><span class="badge b-on">${esc(m.role)}</span></td></tr>`).join("");
+      }
+      if (isOwner && ads) {
+        document.getElementById("ads-body").innerHTML = (ads.items || []).map(a => `
+          <tr><td>${esc(a.title)}</td><td>${esc(a.sponsor_name)}</td><td>${a.impressions}</td><td>${a.clicks}</td>
+          <td><button class="danger" onclick="delAd('${esc(a.id)}')">حذف</button></td></tr>`).join("") || "<tr><td colspan='5'>لا توجد إعلانات بعد</td></tr>";
+      }
+    }
+    async function act(id, action) { await api(`/api/admin/reports/${id}/action`, { method:"POST", body: JSON.stringify({ action })}); loadAll(); }
+    async function actAppeal(id, decision) { await api(`/api/admin/appeals/${id}/action`, { method:"POST", body: JSON.stringify({ decision })}); loadAll(); }
+    async function setModerator() {
+      try {
+        const res = await api("/api/admin/moderators", { method:"POST", body: JSON.stringify({ identifier: document.getElementById("mod-id").value, role: document.getElementById("mod-role").value })});
+        document.getElementById("mod-msg").textContent = `تم تحديث @${res.username} إلى ${res.role}`;
+        document.getElementById("mod-id").value = "";
+        loadAll();
+      } catch (e) { document.getElementById("mod-msg").textContent = e.message; }
     }
     async function createAd() {
       await api("/api/admin/ads", { method:"POST", body: JSON.stringify({ title: document.getElementById("ad-title").value, sponsor_name: document.getElementById("ad-sponsor").value, description: document.getElementById("ad-desc").value, target_url: document.getElementById("ad-url").value, cta_text: document.getElementById("ad-cta").value })});
@@ -141,7 +321,6 @@
         loadAll();
       } catch (e) { document.getElementById("cr-msg").textContent = e.message; }
     }
-    async function act(id, action) { await api(`/api/admin/reports/${id}/action`, { method:"POST", body: JSON.stringify({ action })}); loadAll(); }
     async function addYouTubeEmbed() {
       try {
         const res = await api("/api/admin/youtube-embed", { method:"POST", body: JSON.stringify({ url: document.getElementById("yt-url").value, caption: document.getElementById("yt-caption").value, hashtags: document.getElementById("yt-tags").value, country: document.getElementById("yt-country").value, language: document.getElementById("yt-lang").value })});
@@ -152,7 +331,7 @@
       } catch (e) { document.getElementById("yt-msg").textContent = e.message; }
     }
     async function syncGlobal() {
-      const res = await api("/api/admin/sync-global", { method:"POST", body: JSON.stringify({ provider: prov.value, query: query.value, language: lang.value, country: country.value })});
+      const res = await api("/api/admin/sync-global", { method:"POST", body: JSON.stringify({ provider: document.getElementById("prov").value, query: document.getElementById("query").value, language: document.getElementById("lang").value, country: document.getElementById("country").value })});
       document.getElementById("sync-out").textContent = JSON.stringify(res);
       loadAll();
     }

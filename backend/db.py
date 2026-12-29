@@ -253,6 +253,36 @@ CREATE TABLE IF NOT EXISTS ads (
     created_at INTEGER NOT NULL
 );
 
+
+CREATE TABLE IF NOT EXISTS appeals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    report_id TEXT DEFAULT '',
+    target_type TEXT DEFAULT 'post',
+    target_id TEXT DEFAULT '',
+    message TEXT NOT NULL,
+    status TEXT DEFAULT 'open' CHECK(status IN ('open','approved','rejected')),
+    reviewer_id TEXT DEFAULT '',
+    reviewer_note TEXT DEFAULT '',
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS moderation_logs (
+    id TEXT PRIMARY KEY,
+    actor_id TEXT DEFAULT 'system',
+    actor_role TEXT DEFAULT 'auto_ai',
+    engine TEXT DEFAULT 'builtin_filter',
+    action TEXT NOT NULL,
+    target_type TEXT DEFAULT '',
+    target_id TEXT DEFAULT '',
+    category TEXT DEFAULT 'other',
+    severity TEXT DEFAULT 'normal',
+    details TEXT DEFAULT '',
+    created_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(views_count DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_lang_country ON posts(language, country, category);
@@ -266,6 +296,13 @@ CREATE INDEX IF NOT EXISTS idx_live_status ON live_rooms(status, started_at DESC
 def init_db():
     with db_tx() as conn:
         conn.executescript(SCHEMA_SQL)
+        # v7 safe migrations for existing DBs
+        reports_cols = {r["name"] for r in conn.execute("PRAGMA table_info(reports)").fetchall()}
+        if "category" not in reports_cols:
+            conn.execute("ALTER TABLE reports ADD COLUMN category TEXT DEFAULT 'other'")
+        if "priority" not in reports_cols:
+            conn.execute("ALTER TABLE reports ADD COLUMN priority TEXT DEFAULT 'normal'")
+        conn.execute("UPDATE users SET role='owner' WHERE email = ? AND role = 'admin'", (ADMIN_EMAIL,))
         # Ensure built-in admin account exists
         existing_admin = conn.execute("SELECT id FROM users WHERE email = ?", (ADMIN_EMAIL,)).fetchone()
         if not existing_admin:
@@ -284,7 +321,7 @@ def init_db():
                     "Official Tikk moderation & global discovery account.",
                     "IQ",
                     "ar",
-                    "admin",
+                    "owner",
                     1,
                     ts,
                     ts,

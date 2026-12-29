@@ -4,7 +4,7 @@ window.TikkLive = (() => {
 
   function subscribe(roomId, handlers = {}) {
     unsubscribe();
-    evtSource = new EventSource(`/api/live/rooms/${roomId}/stream`);
+    evtSource = new EventSource(window.TikkAPI.apiUrl(`/api/live/rooms/${roomId}/stream`));
     evtSource.onmessage = (e) => {
       try {
         const msg = JSON.parse(e.data);

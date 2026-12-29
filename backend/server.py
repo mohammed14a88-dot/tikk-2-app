@@ -14,6 +14,17 @@ from .auth import create_token, hash_password, verify_oauth_placeholder_note, ve
 from .config import ALLOWED_MEDIA_EXTS, BASE_DIR, HOST, MAX_UPLOAD_BYTES, PORT, UPLOADS_DIR
 from .db import db_tx, ensure_wallets_and_gifts, init_db, new_id, now_ts
 from .global_content import ensure_starter_content, sync_from_pexels, sync_from_pixabay
+from .moderation import PRIORITY_ORDER, REPORT_CATEGORIES, classify_report_priority, get_engine_status, screen_content
+
+
+def _log_mod(conn, actor_id: str, actor_role: str, engine: str, action: str, target_type: str = "", target_id: str = "", category: str = "other", severity: str = "normal", details: str = ""):
+    conn.execute(
+        """
+        INSERT INTO moderation_logs (id, actor_id, actor_role, engine, action, target_type, target_id, category, severity, details, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (new_id("mlog"), actor_id, actor_role, engine, action, target_type, target_id, category, severity, details[:500], now_ts()),
+    )
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 ADMIN_DIR = BASE_DIR / "admin"
@@ -220,8 +231,17 @@ class TikkHandler(BaseHTTPRequestHandler):
         user = self._require_auth()
         if not user:
             return None
-        if user.get("role") != "admin":
-            self._send_json({"error": "Admin privileges required", "code": "FORBIDDEN"}, 403)
+        if user.get("role") not in ("owner", "admin"):
+            self._send_json({"error": "Owner/Admin privileges required", "code": "FORBIDDEN"}, 403)
+            return None
+        return user
+
+    def _require_moderator(self) -> Optional[dict]:
+        user = self._require_auth()
+        if not user:
+            return None
+        if user.get("role") not in ("owner", "admin", "moderator"):
+            self._send_json({"error": "Moderator privileges required", "code": "FORBIDDEN"}, 403)
             return None
         return user
 
@@ -570,9 +590,79 @@ class TikkHandler(BaseHTTPRequestHandler):
                 ).fetchall()
                 return self._send_json({"items": [dict(r) for r in reversed(rows)]})
 
-        # Admin Overview
-        if path == "/api/admin/overview":
+        # Public report categories
+        if path == "/api/report-categories":
+            return self._send_json({
+                "categories": [
+                    {"id": k, "priority": v[0], "label_ar": v[1]}
+                    for k, v in REPORT_CATEGORIES.items()
+                ]
+            })
+
+        # Current user's appeals
+        if path == "/api/appeals/me":
+            user = self._require_auth()
+            if not user:
+                return
+            with db_tx() as conn:
+                rows = conn.execute(
+                    "SELECT * FROM appeals WHERE user_id=? ORDER BY created_at DESC LIMIT 30",
+                    (user["id"],),
+                ).fetchall()
+                return self._send_json({"items": [dict(r) for r in rows]})
+
+        # Moderator/Owner: Engine status
+        if path == "/api/admin/moderation-status":
+            mod = self._require_moderator()
+            if not mod:
+                return
+            return self._send_json({"engines": get_engine_status(), "role": mod.get("role")})
+
+        # Moderator/Owner: Moderation audit logs
+        if path == "/api/admin/moderation-logs":
+            mod = self._require_moderator()
+            if not mod:
+                return
+            with db_tx() as conn:
+                rows = conn.execute(
+                    "SELECT * FROM moderation_logs ORDER BY created_at DESC LIMIT 100"
+                ).fetchall()
+                return self._send_json({"items": [dict(r) for r in rows]})
+
+        # Moderator/Owner: Appeals queue
+        if path == "/api/admin/appeals":
+            mod = self._require_moderator()
+            if not mod:
+                return
+            with db_tx() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT a.*, u.username AS appellant_username, u.display_name AS appellant_display_name
+                    FROM appeals a JOIN users u ON u.id = a.user_id
+                    ORDER BY CASE a.status WHEN 'open' THEN 0 ELSE 1 END, a.created_at DESC
+                    LIMIT 100
+                    """
+                ).fetchall()
+                return self._send_json({"items": [dict(r) for r in rows]})
+
+        # Owner/Admin: Moderators list
+        if path == "/api/admin/moderators":
             admin = self._require_admin()
+            if not admin:
+                return
+            with db_tx() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT id, username, display_name, email, role, is_banned, created_at
+                    FROM users WHERE role IN ('owner','admin','moderator')
+                    ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, created_at ASC
+                    """
+                ).fetchall()
+                return self._send_json({"items": [dict(r) for r in rows]})
+
+        # Admin / Moderator Overview (priority-sorted reports)
+        if path == "/api/admin/overview":
+            admin = self._require_moderator()
             if not admin:
                 return
             with db_tx() as conn:
@@ -580,6 +670,9 @@ class TikkHandler(BaseHTTPRequestHandler):
                     "users_count": conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"],
                     "posts_count": conn.execute("SELECT COUNT(*) AS c FROM posts WHERE status='active'").fetchone()["c"],
                     "open_reports": conn.execute("SELECT COUNT(*) AS c FROM reports WHERE status='open'").fetchone()["c"],
+                    "critical_reports": conn.execute("SELECT COUNT(*) AS c FROM reports WHERE status='open' AND priority='critical'").fetchone()["c"],
+                    "open_appeals": conn.execute("SELECT COUNT(*) AS c FROM appeals WHERE status='open'").fetchone()["c"],
+                    "auto_blocks": conn.execute("SELECT COUNT(*) AS c FROM moderation_logs WHERE actor_role='auto_ai' AND action='auto_block'").fetchone()["c"],
                     "live_rooms": conn.execute("SELECT COUNT(*) AS c FROM live_rooms WHERE status='live'").fetchone()["c"],
                 }
                 reports = [
@@ -588,7 +681,11 @@ class TikkHandler(BaseHTTPRequestHandler):
                         """
                         SELECT r.*, u.username AS reporter_username
                         FROM reports r JOIN users u ON u.id = r.reporter_id
-                        ORDER BY r.created_at DESC LIMIT 50
+                        ORDER BY
+                            CASE r.status WHEN 'open' THEN 0 ELSE 1 END,
+                            CASE r.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
+                            r.created_at DESC
+                        LIMIT 100
                         """
                     ).fetchall()
                 ]
@@ -596,7 +693,13 @@ class TikkHandler(BaseHTTPRequestHandler):
                     dict(r)
                     for r in conn.execute("SELECT * FROM global_sync_logs ORDER BY created_at DESC LIMIT 20").fetchall()
                 ]
-                return self._send_json({"stats": stats, "reports": reports, "sync_logs": sync_logs})
+                return self._send_json({
+                    "stats": stats,
+                    "reports": reports,
+                    "sync_logs": sync_logs,
+                    "engines": get_engine_status(),
+                    "role": admin.get("role"),
+                })
 
 
         # Virtual Live Gift Catalog
@@ -772,12 +875,27 @@ class TikkHandler(BaseHTTPRequestHandler):
             if privacy not in ("public", "friends", "private"):
                 privacy = "public"
             pid = new_id("pst")
+            caption_txt = (body.get("caption") or "").strip()[:500]
             hashtags_raw = body.get("hashtags") or ""
             if isinstance(hashtags_raw, list):
                 hashtags = ",".join(str(h).strip() for h in hashtags_raw if str(h).strip())
             else:
                 hashtags = ",".join(h.strip() for h in str(hashtags_raw).split(",") if h.strip())
+            # v7 Automated AI Safety & Child Protection screening
+            mod_res = screen_content(f"{caption_txt} {hashtags}")
+            if mod_res["action"] == "block":
+                with db_tx() as conn:
+                    _log_mod(conn, "system", "auto_ai", mod_res["engine"], "auto_block", "post", pid, mod_res["category"], mod_res["severity"], mod_res["reason"])
+                return self._send_json({
+                    "error": "تم رفض المنشور تلقائياً لمخالفته سياسة الأمان وحماية الأطفال في تكك 2",
+                    "code": "POLICY_VIOLATION",
+                    "category": mod_res["category"],
+                    "severity": mod_res["severity"],
+                    "engine": mod_res["engine"],
+                }, 400)
             with db_tx() as conn:
+                if mod_res["action"] == "flag":
+                    _log_mod(conn, "system", "auto_ai", mod_res["engine"], "auto_flag", "post", pid, mod_res["category"], mod_res["severity"], mod_res["reason"])
                 conn.execute(
                     """
                     INSERT INTO posts (
@@ -873,6 +991,17 @@ class TikkHandler(BaseHTTPRequestHandler):
             if not content:
                 return self._send_json({"error": "Comment content required"}, 400)
             cid = new_id("cmt")
+            mod_res = screen_content(content)
+            if mod_res["action"] == "block":
+                with db_tx() as conn:
+                    _log_mod(conn, "system", "auto_ai", mod_res["engine"], "auto_block", "comment", cid, mod_res["category"], mod_res["severity"], mod_res["reason"])
+                return self._send_json({
+                    "error": "تم منع التعليق تلقائياً لمخالفته سياسة الأمان في تكك 2",
+                    "code": "POLICY_VIOLATION",
+                    "category": mod_res["category"],
+                    "severity": mod_res["severity"],
+                    "engine": mod_res["engine"],
+                }, 400)
             with db_tx() as conn:
                 post = conn.execute("SELECT user_id FROM posts WHERE id=?", (pid,)).fetchone()
                 if not post:
@@ -951,7 +1080,7 @@ class TikkHandler(BaseHTTPRequestHandler):
                 )
                 return self._send_json({"is_blocked": True})
 
-        # Report Content / User / Live
+        # Report Content / User / Live (v7 priority classification)
         if path == "/api/reports":
             user = self._require_auth()
             if not user:
@@ -959,15 +1088,40 @@ class TikkHandler(BaseHTTPRequestHandler):
             t_type = body.get("target_type") or "post"
             t_id = (body.get("target_id") or "").strip()
             reason = (body.get("reason") or "inappropriate").strip()[:100]
+            category_in = (body.get("category") or "").strip()
+            details = (body.get("details") or "").strip()[:500]
             if t_type not in ("post", "user", "live", "comment") or not t_id:
                 return self._send_json({"error": "Invalid report target"}, 400)
+            cat, priority = classify_report_priority(category_in, f"{reason} {details}")
             rid = new_id("rpt")
             with db_tx() as conn:
                 conn.execute(
-                    "INSERT INTO reports (id, reporter_id, target_type, target_id, reason, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (rid, user["id"], t_type, t_id, reason, (body.get("details") or "").strip()[:500], now_ts()),
+                    "INSERT INTO reports (id, reporter_id, target_type, target_id, reason, category, priority, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (rid, user["id"], t_type, t_id, reason, cat, priority, details, now_ts()),
                 )
-            return self._send_json({"id": rid, "status": "open"}, 201)
+                if priority in ("critical", "high"):
+                    _log_mod(conn, user["id"], "user_report", "priority_queue", f"report_{priority}", t_type, t_id, cat, priority, f"Report {rid}: {reason}")
+            return self._send_json({"id": rid, "status": "open", "category": cat, "priority": priority}, 201)
+
+        # Submit Appeal
+        if path == "/api/appeals":
+            user = self._require_auth()
+            if not user:
+                return
+            msg = (body.get("message") or "").strip()[:1000]
+            if not msg:
+                return self._send_json({"error": "يرجى كتابة سبب الاستئناف"}, 400)
+            t_type = (body.get("target_type") or "post").strip()[:32]
+            t_id = (body.get("target_id") or "").strip()[:120]
+            report_id = (body.get("report_id") or "").strip()[:120]
+            aid = new_id("apl")
+            with db_tx() as conn:
+                conn.execute(
+                    "INSERT INTO appeals (id, user_id, report_id, target_type, target_id, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)",
+                    (aid, user["id"], report_id, t_type, t_id, msg, now_ts()),
+                )
+                _log_mod(conn, user["id"], "user", "appeals", "appeal_submitted", t_type, t_id, "other", "normal", f"Appeal {aid}")
+            return self._send_json({"id": aid, "status": "open"}, 201)
 
         # Send Direct Message
         if path == "/api/messages":
@@ -1049,6 +1203,17 @@ class TikkHandler(BaseHTTPRequestHandler):
             content = (body.get("content") or "").strip()[:300]
             if not content:
                 return self._send_json({"error": "Comment content required"}, 400)
+            mod_res = screen_content(content)
+            if mod_res["action"] == "block":
+                with db_tx() as conn:
+                    _log_mod(conn, "system", "auto_ai", mod_res["engine"], "auto_block", "live_comment", room_id, mod_res["category"], mod_res["severity"], mod_res["reason"])
+                return self._send_json({
+                    "error": "تم منع التعليق في البث تلقائياً لمخالفته سياسة الأمان في تكك 2",
+                    "code": "POLICY_VIOLATION",
+                    "category": mod_res["category"],
+                    "severity": mod_res["severity"],
+                    "engine": mod_res["engine"],
+                }, 400)
             with db_tx() as conn:
                 room = conn.execute("SELECT * FROM live_rooms WHERE id=?", (room_id,)).fetchone()
                 if not room or room["status"] != "live":
@@ -1179,14 +1344,14 @@ class TikkHandler(BaseHTTPRequestHandler):
                 res = sync_from_pexels(query=query, language=language, country=country)
             return self._send_json(res)
 
-        # Admin: Moderate Report
+        # Moderator/Owner: Moderate Report
         m = re.match(r"^/api/admin/reports/([^/]+)/action$", path)
         if m:
-            admin = self._require_admin()
+            admin = self._require_moderator()
             if not admin:
                 return
             rid = m.group(1)
-            action = body.get("action") or "dismiss"
+            action = (body.get("action") or "dismiss").strip()
             with db_tx() as conn:
                 rpt = conn.execute("SELECT * FROM reports WHERE id=?", (rid,)).fetchone()
                 if not rpt:
@@ -1194,12 +1359,86 @@ class TikkHandler(BaseHTTPRequestHandler):
                 if action == "hide_post" and rpt["target_type"] == "post":
                     conn.execute("UPDATE posts SET status='hidden' WHERE id=?", (rpt["target_id"],))
                     conn.execute("UPDATE reports SET status='actioned' WHERE id=?", (rid,))
+                elif action == "delete_post" and rpt["target_type"] == "post":
+                    conn.execute("UPDATE posts SET status='deleted' WHERE id=?", (rpt["target_id"],))
+                    conn.execute("UPDATE reports SET status='actioned' WHERE id=?", (rid,))
                 elif action == "ban_user" and rpt["target_type"] == "user":
                     conn.execute("UPDATE users SET is_banned=1 WHERE id=?", (rpt["target_id"],))
                     conn.execute("UPDATE reports SET status='actioned' WHERE id=?", (rid,))
                 else:
                     conn.execute("UPDATE reports SET status='dismissed' WHERE id=?", (rid,))
+                _log_mod(
+                    conn,
+                    admin["id"],
+                    admin.get("role") or "moderator",
+                    "human_review",
+                    action,
+                    rpt["target_type"],
+                    rpt["target_id"],
+                    rpt["category"] if "category" in rpt.keys() else "other",
+                    rpt["priority"] if "priority" in rpt.keys() else "normal",
+                    f"Report {rid} -> {action}",
+                )
             return self._send_json({"ok": True, "action": action})
+
+        # Moderator/Owner: Review Appeal
+        m = re.match(r"^/api/admin/appeals/([^/]+)/action$", path)
+        if m:
+            mod = self._require_moderator()
+            if not mod:
+                return
+            aid = m.group(1)
+            decision = (body.get("decision") or "reject").strip().lower()
+            note = (body.get("note") or "").strip()[:400]
+            if decision not in ("approve", "reject"):
+                return self._send_json({"error": "decision must be approve or reject"}, 400)
+            new_status = "approved" if decision == "approve" else "rejected"
+            with db_tx() as conn:
+                apl = conn.execute("SELECT * FROM appeals WHERE id=?", (aid,)).fetchone()
+                if not apl:
+                    return self._send_json({"error": "Appeal not found"}, 404)
+                conn.execute(
+                    "UPDATE appeals SET status=?, reviewer_id=?, reviewer_note=?, resolved_at=? WHERE id=?",
+                    (new_status, mod["id"], note, now_ts(), aid),
+                )
+                if new_status == "approved":
+                    if apl["target_type"] == "post" and apl["target_id"]:
+                        conn.execute("UPDATE posts SET status='active' WHERE id=?", (apl["target_id"],))
+                    elif apl["target_type"] == "user" and apl["target_id"]:
+                        conn.execute("UPDATE users SET is_banned=0 WHERE id=?", (apl["target_id"],))
+                _create_notification(
+                    conn,
+                    apl["user_id"],
+                    mod["id"],
+                    "system",
+                    f"تم {'قبول' if new_status == 'approved' else 'رفض'} طلب الاستئناف الخاص بك",
+                    "appeal",
+                    aid,
+                )
+                _log_mod(conn, mod["id"], mod.get("role") or "moderator", "human_review", f"appeal_{new_status}", apl["target_type"], apl["target_id"], "other", "normal", note or f"Appeal {aid}")
+            return self._send_json({"ok": True, "status": new_status})
+
+        # Owner/Admin: Promote or demote a moderator
+        if path == "/api/admin/moderators":
+            admin = self._require_admin()
+            if not admin:
+                return
+            identifier = (body.get("identifier") or body.get("email") or body.get("username") or "").strip().lower()
+            role = (body.get("role") or "moderator").strip().lower()
+            if not identifier or role not in ("moderator", "user"):
+                return self._send_json({"error": "identifier and role (moderator|user) required"}, 400)
+            with db_tx() as conn:
+                target = conn.execute(
+                    "SELECT id, username, email, role FROM users WHERE LOWER(email)=? OR LOWER(username)=?",
+                    (identifier, identifier.lstrip("@")),
+                ).fetchone()
+                if not target:
+                    return self._send_json({"error": "User not found"}, 404)
+                if target["role"] in ("owner", "admin"):
+                    return self._send_json({"error": "Cannot modify owner/admin role"}, 400)
+                conn.execute("UPDATE users SET role=?, updated_at=? WHERE id=?", (role, now_ts(), target["id"]))
+                _log_mod(conn, admin["id"], admin.get("role") or "owner", "human_review", f"set_role_{role}", "user", target["id"], "other", "normal", f"{target['username']} -> {role}")
+            return self._send_json({"ok": True, "user_id": target["id"], "username": target["username"], "role": role})
 
 
         # Send Live Gift (Atomic coin deduction + SSE broadcast)

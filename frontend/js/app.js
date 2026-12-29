@@ -587,14 +587,31 @@
             t("reportBtn"),
             `<div class="card">
               <button class="btn-danger" id="btn-do-report">${t("reportBtn")}</button>
+              <select id="sel-report-cat" style="width:100%;padding:10px;border-radius:10px;background:#192033;color:#fff;border:1px solid rgba(255,255,255,0.18);">
+                <option value="child_safety">🚨 خطر على الأطفال (أولوية قصوى)</option>
+                <option value="nudity_sexual">🔞 عري أو محتوى جنسي صريح</option>
+                <option value="violence">⚠️ عنف أو تهديد أو إيذاء نفس</option>
+                <option value="harassment">تنمر أو تحرش أو كراهية</option>
+                <option value="spam_scam">احتيال أو سبام</option>
+                <option value="other">مخالفة أخرى</option>
+              </select>
               <button class="btn-secondary" id="btn-do-block">${t("blockBtn")}</button>
               <button class="btn" id="btn-do-dm">💬 رسالة خاصة</button>
+              <button class="btn-secondary" id="btn-do-appeal">⚖️ تقديم استئناف (Appeal)</button>
             </div>`
           );
           $("#btn-do-report").onclick = async () => {
-            await API.report({ target_type: "post", target_id: btn.dataset.reportId, reason: "community_violation" });
+            const cat = $("#sel-report-cat")?.value || "other";
+            const res = await API.report({ target_type: "post", target_id: btn.dataset.reportId, category: cat, reason: cat });
             closeSheet();
-            toast("Report submitted");
+            toast(res.priority === "critical" ? "تم إرسال بلاغ حماية الأطفال بأولوية قصوى" : "تم استلام البلاغ بنجاح");
+          };
+          $("#btn-do-appeal").onclick = async () => {
+            const msg = prompt("اكتب سبب الاستئناف أو الاعتراض على قرار الرقابة:");
+            if (!msg || !msg.trim()) return;
+            await API.submitAppeal({ target_type: "post", target_id: btn.dataset.reportId, message: msg.trim() });
+            closeSheet();
+            toast("تم إرسال طلب الاستئناف للمراجعة");
           };
           $("#btn-do-block").onclick = async () => {
             await API.block(btn.dataset.reportUser);

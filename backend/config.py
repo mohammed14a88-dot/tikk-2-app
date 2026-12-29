@@ -18,6 +18,8 @@ PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "")
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 FACEBOOK_APP_ID = os.environ.get("FACEBOOK_APP_ID", "")
 FACEBOOK_APP_SECRET = os.environ.get("FACEBOOK_APP_SECRET", "")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 
 # CDN / Object Storage (production hooks)
 CDN_BASE_URL = os.environ.get("TIKK_CDN_BASE_URL", "/uploads")
