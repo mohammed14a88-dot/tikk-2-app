@@ -1,0 +1,19 @@
+{
+  "appId": "app.tikk.social",
+  "appName": "Tikk 2",
+  "webDir": "frontend",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1800,
+      "backgroundColor": "#07090F",
+      "showSpinner": false
+    }
+  }
+}

@@ -1,0 +1,1130 @@
+(() => {
+  const { t, setLang, getLang } = window.TikkI18n;
+  const API = window.TikkAPI;
+
+  const state = {
+    user: null,
+    feedTab: "foryou",
+    exploreSort: "latest",
+    exploreCat: "",
+    activePostId: null,
+    pendingMediaBlob: null,
+    pendingMediaType: "video",
+    pendingMediaName: "clip.webm",
+    isRecording: false,
+    activeLiveRoom: null,
+    activeDmPeer: null,
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  function applyI18n() {
+    $$("[data-i18n]").forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    $$("[data-i18n-placeholder]").forEach((el) => {
+      el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    $("#lang-switcher").value = getLang();
+  }
+
+  function formatCount(n) {
+    n = Number(n || 0);
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+    if (n >= 1000) return (n / 1000).toFixed(1) + "K";
+    return String(n);
+  }
+
+
+  function showGiftBurst(g) {
+    const shell = $(".app-shell");
+    const el = document.createElement("div");
+    el.className = "gift-burst";
+    el.innerHTML = `<span style="font-size:26px;">${g.icon}</span><span><bdi dir="ltr">@${g.sender_username}</bdi> أرسل ${g.gift_name}</span>`;
+    shell.appendChild(el);
+    setTimeout(() => el.remove(), 2500);
+  }
+
+  async function openGiftsSheet() {
+    if (!state.user) return toast(t("loginRequired"));
+    if (!state.activeLiveRoom) return toast("ادخل بثاً مباشراً أولاً");
+    const [gRes, wRes] = await Promise.all([API.gifts(), API.wallet()]);
+    openSheet(
+      `🎁 هدايا ودعم البث • رصيدك: ${wRes.wallet.coins_balance} 🪙`,
+      `<div class="muted" style="margin-bottom:8px;">عملات افتراضية للتجربة (تُربط لاحقاً ببوابة دفع مثل Google Play Billing).</div>
+       <div class="gift-grid">
+         ${gRes.items.map(g => `
+           <button class="gift-item" data-send-gift="${g.id}">
+             <span class="g-ico">${g.icon}</span>
+             <span style="font-size:12px;font-weight:700;">${g.name_ar}</span>
+             <span class="g-cost">🪙 ${g.coin_cost}</span>
+           </button>`).join("")}
+       </div>`
+    );
+    $("#sheet-body").querySelectorAll("[data-send-gift]").forEach(btn => {
+      btn.onclick = async () => {
+        try {
+          const res = await API.sendGift(state.activeLiveRoom.id, btn.dataset.sendGift);
+          closeSheet();
+          showGiftBurst(res.transaction);
+          toast(`تم الإرسال! الرصيد المتبقي: ${res.coins_balance} 🪙`);
+        } catch (err) { toast(err.message); }
+      };
+    });
+  }
+
+
+  // ---- TIKK 2 v6: Guaranteed Auto-Pause for Videos & YouTube Iframes ----
+  function pauseYouTubeIframe(ifr) {
+    if (!ifr || !ifr.contentWindow) return;
+    try {
+      ifr.contentWindow.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*");
+    } catch (_) {}
+  }
+
+  function pauseAllFeedMedia(exceptCard = null) {
+    const scroller = $("#feed-scroller");
+    if (!scroller) return;
+    scroller.querySelectorAll(".video-card").forEach((card) => {
+      if (exceptCard && card === exceptCard) return;
+      const vid = card.querySelector("video");
+      if (vid && !vid.paused) {
+        try { vid.pause(); } catch (_) {}
+      }
+      const ifr = card.querySelector("iframe.post-media");
+      if (ifr) pauseYouTubeIframe(ifr);
+    });
+    stopLiveCaptions();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseAllFeedMedia();
+  });
+
+  function switchView(name) {
+    $$(".view").forEach((v) => v.classList.remove("active"));
+    $(`#view-${name}`).classList.add("active");
+    $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === name));
+    if (name !== "home") {
+      pauseAllFeedMedia();
+    }
+    if (name !== "create" && name !== "live") {
+      window.TikkCamera.stop();
+    }
+    if (name === "home") loadFeed();
+    if (name === "explore") loadExplore();
+    if (name === "live") loadLiveRooms();
+    if (name === "inbox") loadInbox();
+    if (name === "profile") renderProfile();
+  }
+
+  function openSheet(title, html) {
+    $("#sheet-title").textContent = title;
+    $("#sheet-body").innerHTML = html;
+    $("#sheet-backdrop").classList.add("open");
+  }
+  function closeSheet() {
+    $("#sheet-backdrop").classList.remove("open");
+  }
+
+
+  // ---- TIKK 2 v5: Subtitles, Instant Translation & Player View Modes ----
+  const SUBTITLE_LANGS = [
+    { code: "ar", label: "🇸🇦 العربية (فصحى)", yt: "ar", tl: "ar", speech: "ar-SA" },
+    { code: "ar-IQ", label: "🇮🇶 العراقية", yt: "ar", tl: "ar", speech: "ar-IQ", dialect: "لهجة عراقية" },
+    { code: "ar-EG", label: "🇪🇬 المصرية", yt: "ar", tl: "ar", speech: "ar-EG", dialect: "لهجة مصرية" },
+    { code: "ar-KW", label: "🇰🇼 الكويتية", yt: "ar", tl: "ar", speech: "ar-KW", dialect: "لهجة كويتية" },
+    { code: "ku", label: "کوردی (سۆرانی)", yt: "ckb", tl: "ckb", speech: "ckb-IQ" },
+    { code: "en", label: "🇺🇸 English", yt: "en", tl: "en", speech: "en-US" },
+    { code: "tr", label: "🇹🇷 Türkçe (التركية)", yt: "tr", tl: "tr", speech: "tr-TR" },
+    { code: "ko", label: "🇰🇷 한국어 (الكورية)", yt: "ko", tl: "ko", speech: "ko-KR" },
+    { code: "zh-CN", label: "🇨🇳 中文 (الصينية)", yt: "zh-Hans", tl: "zh-CN", speech: "zh-CN" },
+    { code: "ja", label: "🇯🇵 日本語 (اليابانية)", yt: "ja", tl: "ja", speech: "ja-JP" },
+    { code: "fa", label: "🇮🇷 فارسی (الفارسية)", yt: "fa", tl: "fa", speech: "fa-IR" },
+    { code: "hi", label: "🇮🇳 हिन्दी (الهندية)", yt: "hi", tl: "hi", speech: "hi-IN" },
+    { code: "fr", label: "🇫🇷 Français (الفرنسية)", yt: "fr", tl: "fr", speech: "fr-FR" },
+    { code: "es", label: "🇪🇸 Español (الإسبانية)", yt: "es", tl: "es", speech: "es-ES" },
+    { code: "de", label: "🇩🇪 Deutsch (الألمانية)", yt: "de", tl: "de", speech: "de-DE" },
+    { code: "ru", label: "🇷🇺 Русский (الروسية)", yt: "ru", tl: "ru", speech: "ru-RU" },
+  ];
+  let currentSubLang = localStorage.getItem("tikk_sub_lang") || "";
+  let liveRec = null;
+
+  function findSubLang(code) {
+    return SUBTITLE_LANGS.find((l) => l.code === code) || null;
+  }
+
+  function buildYouTubeEmbedUrl(baseUrl, subCode) {
+    const clean = String(baseUrl || "").split("?")[0];
+    const params = ["rel=0", "playsinline=1", "modestbranding=1", "enablejsapi=1"];
+    const langObj = findSubLang(subCode);
+    if (langObj) {
+      params.push("cc_load_policy=1", `cc_lang_pref=${encodeURIComponent(langObj.yt)}`, `hl=${encodeURIComponent(langObj.yt)}`);
+    }
+    return `${clean}?${params.join("&")}`;
+  }
+
+  async function translateText(text, targetCode) {
+    const langObj = findSubLang(targetCode);
+    if (!text || !langObj) return text;
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(langObj.tl)}&dt=t&q=${encodeURIComponent(text)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("translate failed");
+      const data = await res.json();
+      if (Array.isArray(data) && Array.isArray(data[0])) {
+        return data[0].map((seg) => seg[0]).join("");
+      }
+    } catch (_) {}
+    return text;
+  }
+
+  function parseSrtVtt(raw) {
+    const lines = String(raw || "").replace(/\r/g, "").split("\n");
+    const cues = [];
+    const timeToSec = (t) => {
+      const m = t.trim().replace(",", ".").match(/(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)/);
+      if (!m) return 0;
+      return (Number(m[1] || 0) * 3600) + (Number(m[2]) * 60) + Number(m[3]);
+    };
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].includes("-->")) {
+        const parts = lines[i].split("-->");
+        const start = timeToSec(parts[0]);
+        const end = timeToSec(parts[1]);
+        const textLines = [];
+        let j = i + 1;
+        while (j < lines.length && lines[j].trim() !== "") {
+          textLines.push(lines[j].trim());
+          j++;
+        }
+        if (textLines.length) cues.push({ start, end, text: textLines.join(" ") });
+        i = j;
+      }
+    }
+    return cues;
+  }
+
+  function stopLiveCaptions() {
+    if (liveRec) {
+      try { liveRec.stop(); } catch (_) {}
+      liveRec = null;
+    }
+  }
+
+  function setCardSubtitle(card, text) {
+    const ov = card.querySelector(".subtitle-overlay");
+    if (!ov) return;
+    const span = ov.querySelector(".sub-text");
+    if (text) {
+      span.textContent = text;
+      ov.classList.add("show");
+    } else {
+      span.textContent = "";
+      ov.classList.remove("show");
+    }
+  }
+
+  function openSubtitleSheet(card, post) {
+    const active = card.dataset.subLang || currentSubLang || "";
+    openSheet(
+      "🌐 ترجمة الفيديو واللغات",
+      `<div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="muted">اختر لغة الترجمة لتفعيل ترجمة YouTube التلقائية أو ترجمة الوصف والصوت على الفيديو مباشرة:</div>
+        <div class="sub-lang-grid">
+          <button class="sub-lang-btn ${!active ? "active" : ""}" data-pick-sub="">🚫 إيقاف الترجمة</button>
+          ${SUBTITLE_LANGS.map((l) => `<button class="sub-lang-btn ${active === l.code ? "active" : ""}" data-pick-sub="${l.code}">${l.label}</button>`).join("")}
+        </div>
+        <div class="row-wrap">
+          <button class="btn grow" id="btn-live-cc">🎙️ ترجمة صوتية فورية (ميكروفون)</button>
+          <label class="btn-secondary" style="cursor:pointer;">
+            📄 ملف SRT/VTT
+            <input type="file" id="sub-file-input" accept=".srt,.vtt,.txt" style="display:none;" />
+          </label>
+        </div>
+        <div class="muted" style="font-size:11.5px;line-height:1.45;">
+          ملاحظة تقنية: فيديوهات YouTube تفعل الترجمة الرسمية (CC) تلقائياً حسب اللغة المختارة. أما الترجمة الصوتية الفورية التلقائية <b>لأي فيلم أجنبي</b> داخل السيرفر (بدون ميكروفون) فتحتاج مفتاح سحابي مدفوع مثل OpenAI Whisper + Translation API عند النشر.
+        </div>
+      </div>`
+    );
+
+    $("#sheet-body").querySelectorAll("[data-pick-sub]").forEach((btn) => {
+      btn.onclick = async () => {
+        const code = btn.dataset.pickSub;
+        currentSubLang = code;
+        card.dataset.subLang = code;
+        if (code) localStorage.setItem("tikk_sub_lang", code);
+        else localStorage.removeItem("tikk_sub_lang");
+
+        const pill = card.querySelector("[data-sub-id]");
+        const langObj = findSubLang(code);
+        if (pill) {
+          pill.classList.toggle("active", !!code);
+          pill.textContent = code ? `🌐 ${langObj.label.split(" ").pop()}` : "🌐 ترجمة";
+        }
+
+        if (post.source_type === "youtube_embed") {
+          const ifr = card.querySelector("iframe.post-media");
+          if (ifr) ifr.src = buildYouTubeEmbedUrl(post.media_url, code);
+        }
+
+        if (!code) {
+          setCardSubtitle(card, "");
+          stopLiveCaptions();
+          closeSheet();
+          toast("تم إيقاف الترجمة");
+          return;
+        }
+
+        const translated = await translateText(post.caption || "", code);
+        const note = langObj.dialect ? ` (${langObj.dialect})` : "";
+        setCardSubtitle(card, translated || `${langObj.label} مفعّلة`);
+        closeSheet();
+        toast(`تم تفعيل الترجمة: ${langObj.label}${note}`);
+      };
+    });
+
+    const liveBtn = $("#btn-live-cc");
+    if (liveBtn) {
+      liveBtn.onclick = () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          toast("المتصفح الحالي لا يدعم الالتقاط الصوتي المباشر (جرّب Chrome).");
+          return;
+        }
+        if (liveRec) {
+          stopLiveCaptions();
+          liveBtn.textContent = "🎙️ ترجمة صوتية فورية (ميكروفون)";
+          toast("تم إيقاف الترجمة الصوتية الفورية");
+          return;
+        }
+        const targetCode = card.dataset.subLang || currentSubLang || "ar";
+        const targetObj = findSubLang(targetCode) || SUBTITLE_LANGS[0];
+        liveRec = new SR();
+        liveRec.continuous = true;
+        liveRec.interimResults = true;
+        liveRec.lang = post.language && post.language.startsWith("ar") ? "ar-SA" : (post.language === "tr" ? "tr-TR" : "en-US");
+        liveRec.onresult = async (ev) => {
+          const last = ev.results[ev.results.length - 1];
+          const spoken = last && last[0] ? last[0].transcript.trim() : "";
+          if (!spoken) return;
+          if (last.isFinal) {
+            const tr = await translateText(spoken, targetObj.code);
+            setCardSubtitle(card, tr);
+          } else {
+            setCardSubtitle(card, spoken);
+          }
+        };
+        liveRec.onerror = () => toast("تأكد من صلاحية الميكروفون في Chrome");
+        try {
+          liveRec.start();
+          closeSheet();
+          toast(`🎙️ بدأت الترجمة الصوتية الفورية ← ${targetObj.label}`);
+        } catch (e) {
+          toast("تعذر تشغيل الميكروفون");
+        }
+      };
+    }
+
+    const fileInput = $("#sub-file-input");
+    if (fileInput) {
+      fileInput.onchange = async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const vid = card.querySelector("video");
+        if (!vid) {
+          toast("ملفات SRT/VTT تعمل على الفيديوهات المرفوعة (YouTube يستخدم CC تلقائياً)");
+          return;
+        }
+        const cues = parseSrtVtt(await f.text());
+        if (!cues.length) return toast("لم يتم العثور على سطور ترجمة صالحة في الملف");
+        const targetCode = card.dataset.subLang || currentSubLang || "";
+        vid.ontimeupdate = async () => {
+          const tNow = vid.currentTime;
+          const cue = cues.find((c) => tNow >= c.start && tNow <= c.end);
+          if (!cue) return setCardSubtitle(card, "");
+          if (targetCode && !cue._trLang) {
+            cue._trLang = targetCode;
+            cue._trText = await translateText(cue.text, targetCode);
+          }
+          setCardSubtitle(card, cue._trText || cue.text);
+        };
+        closeSheet();
+        toast(`تم تحميل ${cues.length} سطر ترجمة بنجاح!`);
+      };
+    }
+  }
+
+  // ---- HOME FEED (Vertical Snap + Auto-Play/Pause) ----
+  let videoObserver = null;
+  async function loadFeed() {
+    const scroller = $("#feed-scroller");
+    try {
+      const data = await API.feed({ tab: state.feedTab, limit: 20 });
+      if (!data.items.length) {
+        scroller.innerHTML = `<div class="empty-state" style="padding-top:160px;">${t("noPosts")}</div>`;
+        return;
+      }
+      scroller.innerHTML = data.items
+        .map((p) => {
+          const initials = (p.author.display_name || p.author.username || "T")[0].toUpperCase();
+          const mediaHtml =
+            p.source_type === "youtube_embed"
+              ? `<iframe class="post-media" style="width:100%;height:100%;border:0;background:#000;" src="${buildYouTubeEmbedUrl(p.media_url, currentSubLang)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+              : p.media_type === "image"
+              ? `<img class="post-media" src="${p.media_url}" alt="" />`
+              : `<video src="${p.media_url}" playsinline loop muted preload="metadata" data-post-id="${p.id}"></video>`;
+          const subLabel = currentSubLang && findSubLang(currentSubLang) ? `🌐 ${findSubLang(currentSubLang).label.split(" ").pop()}` : "🌐 ترجمة";
+          return `
+          <article class="video-card fit-cover" data-post-id="${p.id}">
+            ${mediaHtml}
+            <div class="video-overlay-grad"></div>
+            <div class="player-tools">
+              <button class="tool-pill ${currentSubLang ? "active" : ""}" data-sub-id="${p.id}">${subLabel}</button>
+              <button class="tool-pill" data-fs-id="${p.id}">⛶ ملء</button>
+              <button class="tool-pill" data-rot-id="${p.id}">⟳ أفقي</button>
+              <button class="tool-pill" data-flip-id="${p.id}">⇄ عكس</button>
+              <button class="tool-pill" data-fit-id="${p.id}">⤢ ملائمة</button>
+            </div>
+            <div class="subtitle-overlay"><span class="sub-text"></span></div>
+            <div class="video-meta">
+              <div class="video-author">
+                <bdi dir="ltr">@${p.author.username}</bdi>
+                ${p.author.is_verified ? '<span class="badge-verified">✔</span>' : ""}
+                <span class="badge-source">${p.country} · ${p.language.toUpperCase()}</span>
+              </div>
+              <div class="video-caption">${p.caption}</div>
+              <div class="video-music">🎵 ${p.music_title} · ${formatCount(p.views_count)} 👁</div>
+            </div>
+            <div class="action-rail">
+              <div class="rail-avatar-wrap">
+                ${p.author.avatar_url ? `<img class="rail-avatar" src="${p.author.avatar_url}" alt="" data-open-user="${p.author.username}" />` : `<div class="rail-avatar" data-open-user="${p.author.username}">${initials}</div>`}
+                ${
+                  state.user && state.user.id !== p.user_id && !p.author.is_following
+                    ? `<button class="rail-follow-plus" data-follow-id="${p.user_id}">＋</button>`
+                    : ""
+                }
+              </div>
+              <button class="rail-btn ${p.liked ? "liked" : ""}" data-like-id="${p.id}">
+                <span class="ico">♥</span><span class="cnt">${formatCount(p.likes_count)}</span>
+              </button>
+              <button class="rail-btn" data-comment-id="${p.id}">
+                <span class="ico">💬</span><span class="cnt">${formatCount(p.comments_count)}</span>
+              </button>
+              <button class="rail-btn ${p.bookmarked ? "bookmarked" : ""}" data-bookmark-id="${p.id}">
+                <span class="ico">🔖</span>
+              </button>
+              <button class="rail-btn" data-share-id="${p.id}">
+                <span class="ico">↗</span>
+              </button>
+              <button class="rail-btn" data-report-id="${p.id}" data-report-user="${p.user_id}">
+                <span class="ico">⋯</span>
+              </button>
+            </div>
+          </article>`;
+        })
+        .join("");
+
+      API.ads().then(adsRes => { if (adsRes.items && adsRes.items.length) { const a = adsRes.items[0]; const adEl = document.createElement("article"); adEl.className = "video-card"; adEl.style.background = "radial-gradient(circle at 30% 30%, rgba(0,240,255,0.28), rgba(255,46,99,0.22), #07090f)"; adEl.innerHTML = `<div class="card" style="width:86%;text-align:center;gap:12px;"><span class="ad-badge">إعلان مموّل • ${a.sponsor_name}</span><h2 style="margin:0;">${a.title}</h2><p class="muted">${a.description||""}</p><a class="btn" style="text-decoration:none;" href="${a.target_url}" target="_blank" id="ad-cta-${a.id}">${a.cta_text}</a></div>`; scroller.appendChild(adEl); const cta = adEl.querySelector(`#ad-cta-${a.id}`); if (cta) cta.onclick = () => API.clickAd(a.id).catch(()=>{}); } }).catch(()=>{});
+      if (videoObserver) videoObserver.disconnect();
+      videoObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            const card = entry.target;
+            const vid = card.querySelector("video");
+            const ifr = card.querySelector("iframe.post-media");
+            if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
+              // Pause every other video & YouTube iframe immediately
+              pauseAllFeedMedia(card);
+              if (vid) vid.play().catch(() => {});
+              if (card.dataset.postId) API.viewPost(card.dataset.postId).catch(() => {});
+            } else {
+              if (vid) vid.pause();
+              if (ifr) pauseYouTubeIframe(ifr);
+            }
+          });
+        },
+        { root: scroller, threshold: [0.6] }
+      );
+      let scrollTimer = null;
+      scroller.addEventListener("scroll", () => {
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          const midY = scroller.getBoundingClientRect().top + scroller.clientHeight / 2;
+          let activeCard = null;
+          scroller.querySelectorAll(".video-card").forEach((c) => {
+            const r = c.getBoundingClientRect();
+            if (r.top <= midY && r.bottom >= midY) activeCard = c;
+          });
+          if (activeCard) pauseAllFeedMedia(activeCard);
+        }, 120);
+      }, { passive: true });
+      scroller.querySelectorAll(".video-card").forEach((c) => {
+        videoObserver.observe(c);
+        // Tap video to toggle mute/play
+        c.addEventListener("click", (e) => {
+          if (e.target.closest(".action-rail") || e.target.closest(".video-meta") || e.target.closest(".player-tools")) return;
+          const v = c.querySelector("video");
+          if (v) {
+            v.muted = !v.muted;
+            toast(v.muted ? "🔇" : "🔊");
+          }
+        });
+      });
+
+      // Bind v5 player controls (Subtitles, Fullscreen, Rotate, Flip, Fit)
+      const postMap = Object.fromEntries(data.items.map((item) => [String(item.id), item]));
+      scroller.querySelectorAll("[data-sub-id]").forEach((btn) =>
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const card = btn.closest(".video-card");
+          const post = postMap[btn.dataset.subId];
+          if (card && post) openSubtitleSheet(card, post);
+        })
+      );
+      scroller.querySelectorAll("[data-fs-id]").forEach((btn) =>
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const card = btn.closest(".video-card");
+          if (!card) return;
+          const isFs = card.classList.toggle("fs-expanded");
+          btn.classList.toggle("active", isFs);
+          btn.textContent = isFs ? "✕ تصغير" : "⛶ ملء";
+          try {
+            if (isFs && !document.fullscreenElement && card.requestFullscreen) {
+              await card.requestFullscreen();
+            } else if (!isFs && document.fullscreenElement && document.exitFullscreen) {
+              await document.exitFullscreen();
+            }
+          } catch (_) {}
+        })
+      );
+      scroller.querySelectorAll("[data-rot-id]").forEach((btn) =>
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const card = btn.closest(".video-card");
+          if (!card) return;
+          const isLand = card.classList.toggle("rot-landscape");
+          btn.classList.toggle("active", isLand);
+          btn.textContent = isLand ? "▯ عمودي" : "⟳ أفقي";
+          toast(isLand ? "تم التحويل للشاشة الطويلة / الأفقية" : "تم الرجوع للشاشة العمودية");
+        })
+      );
+      scroller.querySelectorAll("[data-flip-id]").forEach((btn) =>
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const card = btn.closest(".video-card");
+          if (!card) return;
+          const isFlip = card.classList.toggle("flipped");
+          btn.classList.toggle("active", isFlip);
+          toast(isFlip ? "تم عكس الشاشة" : "إلغاء عكس الشاشة");
+        })
+      );
+      scroller.querySelectorAll("[data-fit-id]").forEach((btn) =>
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const card = btn.closest(".video-card");
+          if (!card) return;
+          const isContain = card.classList.contains("fit-contain");
+          card.classList.toggle("fit-contain", !isContain);
+          card.classList.toggle("fit-cover", isContain);
+          btn.classList.toggle("active", !isContain);
+          btn.textContent = !isContain ? "↕ ملء" : "⤢ ملائمة";
+          toast(!isContain ? "عرض كامل الفيديو بدون قص" : "ملء الشاشة عمودياً");
+        })
+      );
+
+      // Bind rail actions
+      scroller.querySelectorAll("[data-like-id]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          if (!state.user) return toast(t("loginRequired"));
+          const res = await API.likePost(btn.dataset.likeId);
+          btn.classList.toggle("liked", res.liked);
+          btn.querySelector(".cnt").textContent = formatCount(res.likes_count);
+        })
+      );
+      scroller.querySelectorAll("[data-bookmark-id]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          if (!state.user) return toast(t("loginRequired"));
+          const res = await API.bookmarkPost(btn.dataset.bookmarkId);
+          btn.classList.toggle("bookmarked", res.bookmarked);
+          toast(res.bookmarked ? "Saved" : "Removed");
+        })
+      );
+      scroller.querySelectorAll("[data-follow-id]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          if (!state.user) return toast(t("loginRequired"));
+          await API.follow(btn.dataset.followId);
+          btn.remove();
+          toast("Followed!");
+        })
+      );
+      scroller.querySelectorAll("[data-comment-id]").forEach((btn) =>
+        btn.addEventListener("click", () => openCommentsSheet(btn.dataset.commentId))
+      );
+      scroller.querySelectorAll("[data-share-id]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          const url = `${location.origin}/?post=${btn.dataset.shareId}`;
+          try {
+            await navigator.clipboard.writeText(url);
+          } catch (_) {}
+          toast(t("shareCopied"));
+        })
+      );
+      scroller.querySelectorAll("[data-report-id]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          if (!state.user) return toast(t("loginRequired"));
+          openSheet(
+            t("reportBtn"),
+            `<div class="card">
+              <button class="btn-danger" id="btn-do-report">${t("reportBtn")}</button>
+              <button class="btn-secondary" id="btn-do-block">${t("blockBtn")}</button>
+              <button class="btn" id="btn-do-dm">💬 رسالة خاصة</button>
+            </div>`
+          );
+          $("#btn-do-report").onclick = async () => {
+            await API.report({ target_type: "post", target_id: btn.dataset.reportId, reason: "community_violation" });
+            closeSheet();
+            toast("Report submitted");
+          };
+          $("#btn-do-block").onclick = async () => {
+            await API.block(btn.dataset.reportUser);
+            closeSheet();
+            loadFeed();
+            toast("User blocked");
+          };
+          $("#btn-do-dm").onclick = () => {
+            closeSheet();
+            state.activeDmPeer = { id: btn.dataset.reportUser, name: "User" };
+            switchView("inbox");
+            openDmTab(btn.dataset.reportUser, "User");
+          };
+        })
+      );
+    } catch (err) {
+      scroller.innerHTML = `<div class="empty-state">${err.message}</div>`;
+    }
+  }
+
+  async function openCommentsSheet(postId) {
+    const data = await API.getComments(postId);
+    const listHtml = data.items.length
+      ? data.items.map((c) => `<div class="card" style="padding:8px;"><b><bdi dir="ltr">@${c.username}</bdi></b><span>${c.content}</span></div>`).join("")
+      : `<div class="muted">لا توجد تعليقات بعد</div>`;
+    openSheet(
+      t("commentsTitle"),
+      `<div style="display:flex;flex-direction:column;gap:8px;">
+        <div id="cmt-list" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;">${listHtml}</div>
+        <div class="row">
+          <input id="cmt-input" placeholder="${t("commentPlaceholder")}" />
+          <button class="btn" id="cmt-send">${t("sendComment")}</button>
+        </div>
+      </div>`
+    );
+    $("#cmt-send").onclick = async () => {
+      if (!state.user) return toast(t("loginRequired"));
+      const txt = $("#cmt-input").value.trim();
+      if (!txt) return;
+      await API.addComment(postId, txt);
+      $("#cmt-input").value = "";
+      openCommentsSheet(postId);
+    };
+  }
+
+  // ---- EXPLORE ----
+  async function loadExplore() {
+    const q = $("#explore-q").value.trim();
+    const country = $("#filter-country").value;
+    const language = $("#filter-lang").value;
+    API.creators().then(cr => { const box = $("#featured-creators-strip"); if (!box) return; box.innerHTML = cr.items.map(u => `<div class="creator-card"><div class="rail-avatar" style="width:42px;height:42px;font-size:16px;">${(u.display_name||"C")[0].toUpperCase()}</div><b style="font-size:12px;">${u.display_name}</b><span class="muted" style="font-size:11px;"><bdi dir="ltr">@${u.username}</bdi> ✔</span></div>`).join("") || "<span class=muted>لا يوجد مبدعون بعد</span>"; }).catch(()=>{});
+    const [postsRes, usersRes] = await Promise.all([
+      API.feed({ q, country, language, category: state.exploreCat, sort: state.exploreSort, limit: 30 }),
+      API.searchUsers(q),
+    ]);
+    $("#explore-users").innerHTML = usersRes.items
+      .slice(0, 8)
+      .map((u) => `<button class="chip" data-dm-user="${u.id}" data-dm-name="@${u.username}"><bdi dir="ltr">@${u.username}</bdi></button>`)
+      .join("");
+    $("#explore-users").querySelectorAll("[data-dm-user]").forEach((b) =>
+      b.addEventListener("click", () => {
+        if (!state.user) return toast(t("loginRequired"));
+        switchView("inbox");
+        openDmTab(b.dataset.dmUser, b.dataset.dmName);
+      })
+    );
+    const grid = $("#explore-grid");
+    grid.innerHTML = postsRes.items.length
+      ? postsRes.items
+          .map(
+            (p) => `<div class="thumb-tile">
+              ${p.source_type === "youtube_embed" ? `<img src="${p.thumbnail_url}" alt="" />` : p.media_type === "image" ? `<img src="${p.media_url}" />` : `<video src="${p.media_url}" muted preload="metadata"></video>`}
+              <div class="cap">👁 ${formatCount(p.views_count)} · ${p.country}</div>
+            </div>`
+          )
+          .join("")
+      : `<div class="empty-state" style="grid-column:1/-1;">${t("noPosts")}</div>`;
+  }
+
+  // ---- CREATE CONTENT ----
+  function fileToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function setupCreate() {
+    const preview = $("#create-video-preview");
+    $("#btn-cam-open").onclick = async () => {
+      try {
+        await window.TikkCamera.open(preview);
+      } catch (err) {
+        toast("Camera error: " + err.message);
+      }
+    };
+    $("#btn-cam-flip").onclick = async () => {
+      try {
+        await window.TikkCamera.flip(preview);
+      } catch (err) {
+        toast("Flip error: " + err.message);
+      }
+    };
+    $("#btn-cam-rec").onclick = () => {
+      if (!state.isRecording) {
+        try {
+          window.TikkCamera.startRecording((blob) => {
+            state.pendingMediaBlob = blob;
+            state.pendingMediaType = "video";
+            state.pendingMediaName = "recorded.webm";
+            preview.srcObject = null;
+            preview.src = URL.createObjectURL(blob);
+            toast("Video ready to publish!");
+          });
+          state.isRecording = true;
+          $("#btn-cam-rec").textContent = t("stopRec");
+        } catch (err) {
+          toast(err.message);
+        }
+      } else {
+        window.TikkCamera.stopRecording();
+        window.TikkCamera.stop();
+        state.isRecording = false;
+        $("#btn-cam-rec").textContent = t("startRec");
+      }
+    };
+    $("#create-file").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      state.pendingMediaBlob = file;
+      state.pendingMediaType = file.type.startsWith("image/") ? "image" : "video";
+      state.pendingMediaName = file.name;
+      preview.srcObject = null;
+      preview.src = URL.createObjectURL(file);
+    };
+    $$("#view-create [data-filter]").forEach((chip) =>
+      chip.addEventListener("click", () => {
+        $$("#view-create [data-filter]").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        preview.style.filter = chip.dataset.filter;
+      })
+    );
+    $("#btn-publish-post").onclick = async () => {
+      if (!state.user) return toast(t("loginRequired"));
+      if (!state.pendingMediaBlob) return toast("Record or pick media first");
+      try {
+        const b64 = await fileToBase64(state.pendingMediaBlob);
+        const up = await API.upload(state.pendingMediaName, b64);
+        const [music_title, music_license] = $("#create-music").value.split("|");
+        await API.createPost({
+          media_url: up.url,
+          media_type: up.media_type,
+          caption: $("#create-caption").value,
+          hashtags: $("#create-hashtags").value,
+          music_title,
+          music_license,
+          privacy: $("#create-privacy").value,
+          category: $("#create-category").value,
+          language: getLang(),
+        });
+        $("#create-caption").value = "";
+        $("#create-hashtags").value = "";
+        state.pendingMediaBlob = null;
+        toast("Published!");
+        switchView("home");
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  }
+
+  // ---- LIVE STREAMING ----
+  async function loadLiveRooms() {
+    const res = await API.liveRooms();
+    const box = $("#live-rooms-container");
+    if (!res.items.length) {
+      box.innerHTML = `<div class="muted">لا يوجد بثوث نشطة الآن — ابدأ أول بث مباشر!</div>`;
+      return;
+    }
+    box.innerHTML = res.items
+      .map(
+        (r) => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);">
+          <div class="grow"><b>${r.title}</b><div class="muted"><bdi dir="ltr">@${r.host_username}</bdi> · 👁 ${r.viewer_count}</div></div>
+          <button class="btn-secondary" data-join-room="${r.id}" data-room-title="${r.title}" data-host-id="${r.host_id}">دخول</button>
+        </div>`
+      )
+      .join("");
+    box.querySelectorAll("[data-join-room]").forEach((btn) =>
+      btn.addEventListener("click", () => enterLiveRoom(btn.dataset.joinRoom, btn.dataset.roomTitle, btn.dataset.hostId))
+    );
+  }
+
+  async function enterLiveRoom(roomId, title, hostId) {
+    state.activeLiveRoom = { id: roomId, title, hostId };
+    $("#active-live-panel").style.display = "flex";
+    $("#live-room-title").textContent = title;
+    $("#btn-end-live").style.display = state.user && state.user.id === hostId ? "inline-block" : "none";
+    try {
+      const j = await API.joinLive(roomId);
+      $("#live-viewer-count").textContent = j.viewer_count;
+    } catch (err) {
+      toast(err.message);
+      return;
+    }
+    const existing = await API.liveComments(roomId);
+    const cbox = $("#live-comments-box");
+    cbox.innerHTML = "";
+    const appendMsg = (m) => {
+      const isHost = state.user && state.user.id === hostId && m.user_id !== state.user.id;
+      const div = document.createElement("div");
+      div.className = "live-msg";
+      div.innerHTML = `<span><b><bdi dir="ltr">@${m.username}</bdi>:</b> ${m.content}</span>${
+        isHost ? `<button class="chip" data-ban-uid="${m.user_id}">${t("banBtn")}</button>` : ""
+      }`;
+      const banBtn = div.querySelector("[data-ban-uid]");
+      if (banBtn) {
+        banBtn.onclick = async () => {
+          await API.banFromLive(roomId, banBtn.dataset.banUid);
+          toast("User banned from stream");
+        };
+      }
+      cbox.appendChild(div);
+      cbox.scrollTop = cbox.scrollHeight;
+    };
+    existing.items.forEach(appendMsg);
+    window.TikkLive.subscribe(roomId, {
+      onComment: appendMsg,
+      onViewers: (vc) => ($("#live-viewer-count").textContent = vc),
+      onBanned: (uid) => {
+        if (state.user && state.user.id === uid) {
+          toast("You were removed from this stream");
+          $("#active-live-panel").style.display = "none";
+          window.TikkLive.unsubscribe();
+        }
+      },
+      onGift: (g) => { showGiftBurst(g); appendMsg({ username: g.sender_username, user_id: "", content: `أرسل هدية ${g.icon} ${g.gift_name}` }); },
+      onEnded: () => {
+        toast("Live stream ended");
+        $("#active-live-panel").style.display = "none";
+        window.TikkLive.unsubscribe();
+        window.TikkCamera.stop();
+        loadLiveRooms();
+      },
+    });
+  }
+
+  function setupLive() {
+    $("#btn-start-live").onclick = async () => {
+      if (!state.user) return toast(t("loginRequired"));
+      const title = $("#live-title-input").value.trim() || `Live @${state.user.username}`;
+      const res = await API.createLive({ title });
+      await enterLiveRoom(res.room.id, res.room.title, state.user.id);
+      try {
+        await window.TikkCamera.open($("#live-video-preview"));
+      } catch (err) {
+        toast("Live room created (camera unavailable: " + err.message + ")");
+      }
+      loadLiveRooms();
+    };
+    $("#btn-end-live").onclick = async () => {
+      if (!state.activeLiveRoom) return;
+      await API.endLive(state.activeLiveRoom.id);
+      window.TikkCamera.stop();
+      window.TikkLive.unsubscribe();
+      $("#active-live-panel").style.display = "none";
+      state.activeLiveRoom = null;
+      loadLiveRooms();
+    };
+    const gBtn = $("#btn-open-gifts"); if (gBtn) gBtn.onclick = openGiftsSheet;
+    $("#btn-live-comment-send").onclick = async () => {
+      if (!state.user) return toast(t("loginRequired"));
+      if (!state.activeLiveRoom) return;
+      const txt = $("#live-comment-input").value.trim();
+      if (!txt) return;
+      try {
+        await API.postLiveComment(state.activeLiveRoom.id, txt);
+        $("#live-comment-input").value = "";
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  }
+
+  // ---- INBOX & DMs ----
+  async function loadInbox() {
+    if (!state.user) {
+      $("#inbox-notifications").innerHTML = `<div class="muted">${t("loginRequired")}</div>`;
+      $("#dm-threads-list").innerHTML = "";
+      return;
+    }
+    const [ntf, thr] = await Promise.all([API.notifications(), API.threads()]);
+    $("#inbox-notifications").innerHTML = ntf.items.length
+      ? ntf.items.map((n) => `<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;">${n.message}</div>`).join("")
+      : `<div class="muted">لا توجد إشعارات جديدة</div>`;
+    $("#dm-threads-list").innerHTML = thr.items.length
+      ? thr.items
+          .map(
+            (th) => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;" data-peer-id="${th.peer_id}" data-peer-name="@${th.username}">
+              <div class="grow"><b><bdi dir="ltr">@${th.username}</bdi></b><div class="muted">${th.last_message}</div></div>
+            </div>`
+          )
+          .join("")
+      : `<div class="muted">ابحث عن مستخدم في صفحة الاستكشاف لبدء محادثة</div>`;
+    $("#dm-threads-list").querySelectorAll("[data-peer-id]").forEach((row) =>
+      row.addEventListener("click", () => openDmTab(row.dataset.peerId, row.dataset.peerName))
+    );
+  }
+
+  async function openDmTab(peerId, peerName) {
+    state.activeDmPeer = { id: peerId, name: peerName };
+    $$("[data-inbox-tab]").forEach((c) => c.classList.toggle("active", c.dataset.inboxTab === "messages"));
+    $("#inbox-notifications").style.display = "none";
+    $("#inbox-messages").style.display = "flex";
+    $("#dm-chat-panel").style.display = "block";
+    $("#dm-peer-name").textContent = peerName;
+    const res = await API.messages(peerId);
+    $("#dm-chat-box").innerHTML = res.items
+      .map((m) => `<div class="live-msg"><span><b>${m.sender_id === state.user.id ? "أنا" : peerName}:</b> ${m.content}</span></div>`)
+      .join("");
+  }
+
+  // ---- PROFILE & AUTH ----
+  function renderProfile() {
+    const authBox = $("#profile-auth-box");
+    const mainBox = $("#profile-main-box");
+    if (!state.user) {
+      authBox.style.display = "flex";
+      mainBox.style.display = "none";
+      authBox.innerHTML = `
+        <b>${t("login")} / ${t("register")}</b>
+        <input id="auth-email" type="email" placeholder="Email / البريد الإلكتروني" />
+        <input id="auth-username" placeholder="Username (for signup, e.g. ali_iq)" />
+        <input id="auth-pass" type="password" placeholder="Password (6+ chars)" />
+        <div class="grid-2">
+          <button class="btn" id="btn-login">${t("login")}</button>
+          <button class="btn-secondary" id="btn-register">${t("register")}</button>
+        </div>
+        <div class="grid-2">
+          <button class="btn-secondary" id="btn-oauth-google">G ${t("googleLogin")}</button>
+          <button class="btn-secondary" id="btn-oauth-fb">f ${t("facebookLogin")}</button>
+        </div>`;
+      $("#btn-login").onclick = async () => {
+        try {
+          const res = await API.login({ email: $("#auth-email").value, password: $("#auth-pass").value });
+          API.setToken(res.token);
+          state.user = res.user;
+          toast("Welcome!");
+          renderProfile();
+        } catch (err) {
+          toast(err.message);
+        }
+      };
+      $("#btn-register").onclick = async () => {
+        try {
+          const res = await API.register({
+            email: $("#auth-email").value,
+            username: $("#auth-username").value,
+            password: $("#auth-pass").value,
+            language: getLang(),
+          });
+          API.setToken(res.token);
+          state.user = res.user;
+          toast("Account created!");
+          renderProfile();
+        } catch (err) {
+          toast(err.message);
+        }
+      };
+      $("#btn-oauth-google").onclick = () => API.oauth("google").catch(() => toast("تسجيل Google يحتاج ربط مفتاح GOOGLE_CLIENT_ID — حالياً استخدم البريد الإلكتروني أعلاه."));
+      $("#btn-oauth-fb").onclick = () => API.oauth("facebook").catch(() => toast("تسجيل Facebook يحتاج ربط مفتاح FACEBOOK_APP_ID — حالياً استخدم البريد الإلكتروني أعلاه."));
+      return;
+    }
+
+    authBox.style.display = "none";
+    mainBox.style.display = "flex";
+    const u = state.user;
+    const avatarEl = u.avatar_url
+      ? `<img src="${u.avatar_url}" class="rail-avatar" style="width:68px;height:68px;border:2px solid var(--cyan);" alt="avatar" />`
+      : `<div class="rail-avatar" style="width:68px;height:68px;font-size:26px;border:2px solid var(--cyan);">${(u.display_name || "T")[0].toUpperCase()}</div>`;
+    mainBox.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div style="position:relative;cursor:pointer;" id="prof-avatar-wrap" title="تغيير الصورة الشخصية">
+            ${avatarEl}
+            <span style="position:absolute;bottom:-2px;right:-2px;background:var(--coral);color:#fff;width:22px;height:22px;border-radius:50%;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg);">📷</span>
+            <input type="file" id="prof-avatar-file" accept="image/*" style="display:none;" />
+          </div>
+          <div class="grow">
+            <b style="font-size:17px;">${u.display_name}</b>
+            <div class="muted"><bdi dir="ltr">@${u.username}</bdi> · ${u.country}</div>
+            <div class="muted" style="font-size:11px;color:var(--cyan);">اضغط على الصورة لتغييرها</div>
+          </div>
+          <button class="btn-secondary" id="btn-logout">${t("logout")}</button>
+        </div>
+        <div class="stat-row">
+          <div class="stat-box"><b>${u.followers_count}</b><span class="muted">${t("followers")}</span></div>
+          <div class="stat-box"><b>${u.following_count}</b><span class="muted">${t("followingCount")}</span></div>
+          <div class="stat-box"><b>${u.posts_count}</b><span class="muted">${t("postsCount")}</span></div>
+        </div>
+        <label class="muted" style="font-size:12px;">الاسم الظاهر (Display Name)</label>
+        <input id="prof-display-name" value="${(u.display_name || "").replace(/"/g, "&quot;")}" placeholder="اكتب اسمك الجديد..." />
+        <label class="muted" style="font-size:12px;">النبذة (Bio)</label>
+        <textarea id="prof-bio" placeholder="اكتب نبذة عنك...">${u.bio || ""}</textarea>
+        <label class="row muted"><input type="checkbox" id="prof-private" style="width:auto;" ${u.is_private ? "checked" : ""}/> ${t("privateAccount")}</label>
+        <button class="btn" id="btn-save-prof">حفظ تعديلات الملف الشخصي</button>
+        <button class="btn-danger" id="btn-delete-acc">${t("deleteAccount")}</button>
+      </div>`;
+    $("#prof-avatar-wrap").onclick = () => $("#prof-avatar-file").click();
+    $("#prof-avatar-file").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        toast("جارٍ رفع الصورة...");
+        const b64 = await fileToBase64(file);
+        const up = await API.upload(file.name, b64);
+        const res = await API.updateMe({ avatar_url: up.url });
+        state.user = res.user;
+        toast("تم تحديث صورتك الشخصية ✓");
+        renderProfile();
+      } catch (err) { toast(err.message); }
+    };
+    $("#btn-logout").onclick = () => {
+      API.setToken("");
+      state.user = null;
+      renderProfile();
+    };
+    $("#btn-save-prof").onclick = async () => {
+      const res = await API.updateMe({ display_name: $("#prof-display-name").value.trim() || state.user.display_name, bio: $("#prof-bio").value, is_private: $("#prof-private").checked });
+      state.user = res.user;
+      toast("تم حفظ الاسم والملف الشخصي ✓");
+      renderProfile();
+    };
+    $("#btn-delete-acc").onclick = async () => {
+      if (!confirm(t("deleteConfirm"))) return;
+      await API.deleteMe();
+      API.setToken("");
+      state.user = null;
+      toast("Account deleted");
+      renderProfile();
+    };
+  }
+
+  // ---- BOOT ----
+  async function boot() {
+    applyI18n();
+    if (API.getToken()) {
+      try {
+        const res = await API.me();
+        state.user = res.user;
+      } catch (_) {
+        API.setToken("");
+      }
+    }
+
+    $$(".nav-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.nav)));
+    $$("[data-feed-tab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        $$("[data-feed-tab]").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        state.feedTab = b.dataset.feedTab;
+        loadFeed();
+      })
+    );
+    $("#btn-top-live").onclick = () => switchView("live");
+    $("#btn-explore-search").onclick = loadExplore;
+    $("#filter-country").onchange = loadExplore;
+    $("#filter-lang").onchange = loadExplore;
+    $$("#view-explore [data-sort]").forEach((c) =>
+      c.addEventListener("click", () => {
+        $$("#view-explore [data-sort]").forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        state.exploreSort = c.dataset.sort;
+        loadExplore();
+      })
+    );
+    $$("#view-explore [data-cat]").forEach((c) =>
+      c.addEventListener("click", () => {
+        $$("#view-explore [data-cat]").forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        state.exploreCat = c.dataset.cat;
+        loadExplore();
+      })
+    );
+    $$("[data-inbox-tab]").forEach((c) =>
+      c.addEventListener("click", () => {
+        $$("[data-inbox-tab]").forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        const tab = c.dataset.inboxTab;
+        $("#inbox-notifications").style.display = tab === "notifications" ? "flex" : "none";
+        $("#inbox-messages").style.display = tab === "messages" ? "flex" : "none";
+      })
+    );
+    $("#btn-dm-send").onclick = async () => {
+      if (!state.activeDmPeer) return;
+      const txt = $("#dm-input").value.trim();
+      if (!txt) return;
+      await API.sendMessage(state.activeDmPeer.id, txt);
+      $("#dm-input").value = "";
+      openDmTab(state.activeDmPeer.id, state.activeDmPeer.name);
+    };
+    $("#lang-switcher").onchange = (e) => {
+      setLang(e.target.value);
+      applyI18n();
+      renderProfile();
+    };
+    $("#sheet-close").onclick = closeSheet;
+    $("#sheet-backdrop").onclick = (e) => {
+      if (e.target === $("#sheet-backdrop")) closeSheet();
+    };
+
+    if (window.TikkSettings) {
+      window.TikkSettings.mount({
+        initial: state.user ? (state.user.display_name || "M")[0].toUpperCase() : "M",
+        getUser: () => state.user,
+        setUser: (u) => { state.user = u; },
+        switchView,
+        renderProfile,
+        applyI18n,
+        toast,
+      });
+      const stBtn = $("#btn-open-settings");
+      if (stBtn) stBtn.onclick = () => window.TikkSettings.open(state.user ? (state.user.display_name || "M")[0].toUpperCase() : "M");
+    }
+    setupCreate();
+    setupLive();
+    await loadFeed();
+    setTimeout(() => $("#splash").classList.add("hidden"), 450);
+  }
+
+  boot();
+})();

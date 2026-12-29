@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tikk 2 Admin — الإدارة، الإعلانات والمبدعين</title>
+  <style>
+    body { margin:0; font-family: system-ui, sans-serif; background:#07090f; color:#f5f7ff; padding:24px; }
+    .wrap { max-width:1020px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+    .card { background:linear-gradient(155deg,#161c2e,#0c101b); border:1px solid rgba(0,240,255,0.16); border-radius:16px; padding:18px; box-shadow:0 12px 30px rgba(0,0,0,0.45); }
+    .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+    .stat { background:#192033; padding:14px; border-radius:12px; text-align:center; border:1px solid rgba(255,255,255,0.08); }
+    .stat b { font-size:26px; color:#00f0ff; display:block; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    input, select, button { padding:9px 12px; border-radius:9px; border:1px solid rgba(255,255,255,0.16); background:#192033; color:#fff; font-family:inherit; }
+    button { background:linear-gradient(135deg,#00f0ff,#ff2e63); color:#06090f; font-weight:800; border:none; cursor:pointer; }
+    button.danger { background:rgba(255,46,99,0.2); color:#ff6b8f; border:1px solid rgba(255,46,99,0.45); }
+    table { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
+    th, td { padding:9px; border-bottom:1px solid rgba(255,255,255,0.08); text-align:start; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>لوحة تحكم تكك 2 — Tikk 2 Admin</h1>
+    <div id="login-card" class="card">
+      <div class="row">
+        <input id="email" value="admin@tikk.app" placeholder="Admin Email" />
+        <input id="pass" type="password" placeholder="Admin Password" />
+        <button onclick="login()">دخول الإدارة</button>
+      </div>
+      <div id="login-msg" style="margin-top:8px;color:#ff6b8f;"></div>
+    </div>
+
+    <div id="dash" style="display:none;flex-direction:column;gap:16px;">
+      <div class="stats" id="stats"></div>
+
+      <!-- ADS MANAGER -->
+      <div class="card">
+        <h3>📢 إدارة الإعلانات المموّلة (Ads Manager)</h3>
+        <div class="row">
+          <input id="ad-title" placeholder="عنوان الإعلان" />
+          <input id="ad-sponsor" placeholder="اسم المعلن" />
+          <input id="ad-desc" placeholder="وصف مختصر" />
+          <input id="ad-url" placeholder="الرابط https://..." />
+          <input id="ad-cta" value="اكتشف المزيد" style="width:130px;" />
+          <button onclick="createAd()">+ إضافة إعلان</button>
+        </div>
+        <table><thead><tr><th>العنوان</th><th>المعلن</th><th>الظهور</th><th>النقرات</th><th>إجراء</th></tr></thead><tbody id="ads-body"></tbody></table>
+      </div>
+
+      <!-- CREATORS MANAGER -->
+      <div class="card">
+        <h3>⭐ إضافة وتوثيق المبدعين (Creators Manager)</h3>
+        <div class="row">
+          <input id="cr-user" placeholder="username (e.g. ali_creator)" />
+          <input id="cr-name" placeholder="الاسم المعروض" />
+          <input id="cr-country" value="IQ" style="width:65px;" />
+          <select id="cr-lang"><option value="ar">ar</option><option value="ku">ku</option><option value="en">en</option></select>
+          <input id="cr-bio" placeholder="نبذة عن المبدع" />
+          <button onclick="addCreator()">+ إضافة / توثيق مبدع</button>
+        </div>
+        <div id="cr-msg" style="margin-top:8px;color:#00f0ff;font-size:13px;"></div>
+      </div>
+
+      <!-- YOUTUBE SHORTS OFFICIAL EMBED -->
+      <div class="card">
+        <h3>▶️ إضافة فيديو YouTube Shorts (تضمين رسمي)</h3>
+        <div class="row">
+          <input id="yt-url" placeholder="رابط YouTube أو Shorts (https://youtube.com/shorts/...)" style="flex:2;" />
+          <input id="yt-caption" placeholder="وصف الفيديو" style="flex:1.5;" />
+          <input id="yt-tags" value="#Shorts,#Tikk2" style="width:120px;" />
+          <input id="yt-country" value="IQ" style="width:60px;" />
+          <select id="yt-lang"><option value="ar">ar</option><option value="ku">ku</option><option value="en">en</option></select>
+          <button onclick="addYouTubeEmbed()">+ إضافة الفيديو</button>
+        </div>
+        <div id="yt-msg" style="margin-top:8px;color:#00f0ff;font-size:13px;"></div>
+      </div>
+
+      <!-- GLOBAL CONTENT SYNC -->
+      <div class="card">
+        <h3>🌍 مزامنة الفيديوهات القصيرة المرخّصة (Official APIs)</h3>
+        <div class="row">
+          <select id="prov"><option value="pexels">Pexels API</option><option value="pixabay">Pixabay API</option></select>
+          <input id="query" value="nature" placeholder="Topic" />
+          <input id="lang" value="en" style="width:65px;" />
+          <input id="country" value="US" style="width:65px;" />
+          <button onclick="syncGlobal()">مزامنة الآن</button>
+        </div>
+        <div id="sync-out" style="margin-top:8px;color:#98a2b8;"></div>
+      </div>
+
+      <!-- REPORTS QUEUE -->
+      <div class="card">
+        <h3>🛡️ البلاغات (Moderation Queue)</h3>
+        <table><thead><tr><th>النوع</th><th>المعرّف</th><th>السبب</th><th>المُبلّغ</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody id="reports-body"></tbody></table>
+      </div>
+    </div>
+  </div>
+  <script>
+    let token = "";
+    async function api(p, opts={}) {
+      const r = await fetch(p, { ...opts, headers: { "Content-Type":"application/json", ...(token?{Authorization:"Bearer "+token}:{}) }});
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Error");
+      return d;
+    }
+    async function login() {
+      try {
+        const res = await api("/api/auth/login", { method:"POST", body: JSON.stringify({ email: email.value, password: pass.value })});
+        if (res.user.role !== "admin") throw new Error("Admin role required");
+        token = res.token;
+        document.getElementById("login-card").style.display = "none";
+        document.getElementById("dash").style.display = "flex";
+        loadAll();
+      } catch (e) { document.getElementById("login-msg").textContent = e.message; }
+    }
+    async function loadAll() {
+      const [d, ads] = await Promise.all([api("/api/admin/overview"), api("/api/admin/ads")]);
+      stats.innerHTML = `
+        <div class="stat"><b>${d.stats.users_count}</b>المستخدمون</div>
+        <div class="stat"><b>${d.stats.posts_count}</b>المنشورات النشطة</div>
+        <div class="stat"><b>${d.stats.open_reports}</b>بلاغات مفتوحة</div>
+        <div class="stat"><b>${d.stats.live_rooms}</b>بثوث مباشرة</div>`;
+      document.getElementById("ads-body").innerHTML = ads.items.map(a => `
+        <tr><td>${a.title}</td><td>${a.sponsor_name}</td><td>${a.impressions}</td><td>${a.clicks}</td>
+        <td><button class="danger" onclick="delAd('${a.id}')">حذف</button></td></tr>`).join("") || "<tr><td colspan='5'>لا توجد إعلانات بعد</td></tr>";
+      document.getElementById("reports-body").innerHTML = d.reports.map(r => `
+        <tr><td>${r.target_type}</td><td>${r.target_id}</td><td>${r.reason}</td><td>@${r.reporter_username}</td><td>${r.status}</td>
+        <td><button onclick="act('${r.id}','hide_post')">إخفاء</button> <button class="danger" onclick="act('${r.id}','dismiss')">تجاهل</button></td></tr>`).join("") || "<tr><td colspan='6'>لا توجد بلاغات</td></tr>";
+    }
+    async function createAd() {
+      await api("/api/admin/ads", { method:"POST", body: JSON.stringify({ title: document.getElementById("ad-title").value, sponsor_name: document.getElementById("ad-sponsor").value, description: document.getElementById("ad-desc").value, target_url: document.getElementById("ad-url").value, cta_text: document.getElementById("ad-cta").value })});
+      document.getElementById("ad-title").value = "";
+      loadAll();
+    }
+    async function delAd(id) { await api(`/api/admin/ads/${id}`, { method:"DELETE" }); loadAll(); }
+    async function addCreator() {
+      try {
+        const r = await api("/api/admin/creators", { method:"POST", body: JSON.stringify({ username: document.getElementById("cr-user").value, display_name: document.getElementById("cr-name").value, country: document.getElementById("cr-country").value, language: document.getElementById("cr-lang").value, bio: document.getElementById("cr-bio").value })});
+        document.getElementById("cr-msg").textContent = "تمت إضافة وتوثيق المبدع: @" + r.creator.username;
+        loadAll();
+      } catch (e) { document.getElementById("cr-msg").textContent = e.message; }
+    }
+    async function act(id, action) { await api(`/api/admin/reports/${id}/action`, { method:"POST", body: JSON.stringify({ action })}); loadAll(); }
+    async function addYouTubeEmbed() {
+      try {
+        const res = await api("/api/admin/youtube-embed", { method:"POST", body: JSON.stringify({ url: document.getElementById("yt-url").value, caption: document.getElementById("yt-caption").value, hashtags: document.getElementById("yt-tags").value, country: document.getElementById("yt-country").value, language: document.getElementById("yt-lang").value })});
+        document.getElementById("yt-msg").textContent = "تمت إضافة مشغّل YouTube الرسمي بنجاح: " + res.post.id;
+        document.getElementById("yt-url").value = "";
+        document.getElementById("yt-caption").value = "";
+        loadAll();
+      } catch (e) { document.getElementById("yt-msg").textContent = e.message; }
+    }
+    async function syncGlobal() {
+      const res = await api("/api/admin/sync-global", { method:"POST", body: JSON.stringify({ provider: prov.value, query: query.value, language: lang.value, country: country.value })});
+      document.getElementById("sync-out").textContent = JSON.stringify(res);
+      loadAll();
+    }
+  </script>
+</body>
+</html>

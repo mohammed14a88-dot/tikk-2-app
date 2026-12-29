@@ -1,0 +1,57 @@
+name: Build Tikk 2 Android (APK & AAB)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master, tikk-web ]
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Initialize Capacitor Android project
+        run: |
+          if [ ! -f package.json ]; then npm init -y; fi
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -f capacitor.config.json ]; then cp android-config/capacitor.config.json ./capacitor.config.json; fi
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Build Release AAB (Google Play)
+        working-directory: android
+        continue-on-error: true
+        run: ./gradlew bundleRelease
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tikk-2-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload AAB artifact (Google Play)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tikk-2-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: ignore

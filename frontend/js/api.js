@@ -1,0 +1,72 @@
+window.TikkAPI = (() => {
+  const getToken = () => localStorage.getItem("tikk_token") || "";
+  const setToken = (tok) => (tok ? localStorage.setItem("tikk_token", tok) : localStorage.removeItem("tikk_token"));
+
+  async function request(path, options = {}) {
+    const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+    const tok = getToken();
+    if (tok) headers["Authorization"] = `Bearer ${tok}`;
+    const res = await fetch(path, Object.assign({}, options, { headers }));
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (_) {}
+    if (!res.ok) {
+      const err = new Error(data.error || data.message || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.payload = data;
+      throw err;
+    }
+    return data;
+  }
+
+  return {
+    getToken,
+    setToken,
+    health: () => request("/api/health"),
+    me: () => request("/api/auth/me"),
+    register: (body) => request("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+    login: (body) => request("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
+    oauth: (provider) => request(`/api/auth/${provider}`, { method: "POST", body: "{}" }),
+    updateMe: (body) => request("/api/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
+    deleteMe: () => request("/api/auth/me", { method: "DELETE" }),
+    feed: (params = {}) => {
+      const qs = new URLSearchParams(params).toString();
+      return request(`/api/feed${qs ? "?" + qs : ""}`);
+    },
+    upload: (filename, data_base64) =>
+      request("/api/upload", { method: "POST", body: JSON.stringify({ filename, data_base64 }) }),
+    createPost: (body) => request("/api/posts", { method: "POST", body: JSON.stringify(body) }),
+    viewPost: (id) => request(`/api/posts/${id}/view`, { method: "POST", body: "{}" }),
+    likePost: (id) => request(`/api/posts/${id}/like`, { method: "POST", body: "{}" }),
+    bookmarkPost: (id) => request(`/api/posts/${id}/bookmark`, { method: "POST", body: "{}" }),
+    getComments: (id) => request(`/api/posts/${id}/comments`),
+    addComment: (id, content) => request(`/api/posts/${id}/comments`, { method: "POST", body: JSON.stringify({ content }) }),
+    getUser: (username) => request(`/api/users/${encodeURIComponent(username)}`),
+    searchUsers: (q) => request(`/api/search/users?q=${encodeURIComponent(q || "")}`),
+    follow: (uid) => request(`/api/users/${uid}/follow`, { method: "POST", body: "{}" }),
+    block: (uid) => request(`/api/users/${uid}/block`, { method: "POST", body: "{}" }),
+    report: (body) => request("/api/reports", { method: "POST", body: JSON.stringify(body) }),
+    notifications: () => request("/api/notifications"),
+    markNotificationsRead: () => request("/api/notifications/read", { method: "POST", body: "{}" }),
+    threads: () => request("/api/messages/threads"),
+    messages: (peerId) => request(`/api/messages/${peerId}`),
+    sendMessage: (recipient_id, content) =>
+      request("/api/messages", { method: "POST", body: JSON.stringify({ recipient_id, content }) }),
+    liveRooms: () => request("/api/live/rooms"),
+    createLive: (body) => request("/api/live/rooms", { method: "POST", body: JSON.stringify(body) }),
+    joinLive: (id) => request(`/api/live/rooms/${id}/join`, { method: "POST", body: "{}" }),
+    liveComments: (id) => request(`/api/live/rooms/${id}/comments`),
+    postLiveComment: (id, content) =>
+      request(`/api/live/rooms/${id}/comments`, { method: "POST", body: JSON.stringify({ content }) }),
+    banFromLive: (id, user_id) =>
+      request(`/api/live/rooms/${id}/ban`, { method: "POST", body: JSON.stringify({ user_id }) }),
+    endLive: (id) => request(`/api/live/rooms/${id}/end`, { method: "POST", body: "{}" }),
+    gifts: () => request("/api/gifts"),
+    wallet: () => request("/api/wallet"),
+    sendGift: (roomId, gift_id) => request(`/api/live/rooms/${roomId}/gift`, { method: "POST", body: JSON.stringify({ gift_id }) }),
+    ads: () => request("/api/ads"),
+    clickAd: (id) => request(`/api/ads/${id}/click`, { method: "POST", body: "{}" }),
+    creators: () => request("/api/creators"),
+  };
+})();

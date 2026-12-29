@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <radialGradient id="glow1" cx="30%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#07090F" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="72%" cy="58%" r="50%">
+      <stop offset="0%" stop-color="#FF2E63" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#07090F" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="#07090F"/>
+  <rect width="1080" height="1920" fill="url(#glow1)"/>
+  <rect width="1080" height="1920" fill="url(#glow2)"/>
+  <g transform="translate(390,710)">
+    <rect width="300" height="300" rx="68" fill="#0E1322" stroke="#00F0FF" stroke-opacity="0.3" stroke-width="3"/>
+    <path d="M74 96h152a12 12 0 0 1 0 24h-60v104a16 16 0 0 1-32 0V120H74a12 12 0 0 1 0-24z" fill="#00F0FF" transform="translate(-5,-4)"/>
+    <path d="M74 96h152a12 12 0 0 1 0 24h-60v104a16 16 0 0 1-32 0V120H74a12 12 0 0 1 0-24z" fill="#FF2E63" transform="translate(5,4)"/>
+    <path d="M74 96h152a12 12 0 0 1 0 24h-60v104a16 16 0 0 1-32 0V120H74a12 12 0 0 1 0-24z" fill="#FFFFFF"/>
+  </g>
+  <text x="540" y="1090" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="84" font-weight="800" letter-spacing="6">TIKK</text>
+  <text x="540" y="1165" text-anchor="middle" fill="#9AA4B2" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="600">تكك</text>
+</svg>

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: tikk-app
+    runtime: docker
+    plan: free
+    envVars:
+      - key: TIKK_SECRET_KEY
+        generateValue: true
+      - key: TIKK_ADMIN_EMAIL
+        value: admin@tikk.app
+      - key: TIKK_ADMIN_PASSWORD
+        sync: false
+      - key: PEXELS_API_KEY
+        sync: false
+      - key: PIXABAY_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+    healthCheckPath: /api/health

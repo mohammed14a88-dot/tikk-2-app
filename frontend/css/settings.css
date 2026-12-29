@@ -1,0 +1,166 @@
+/* Light-mode Arabic RTL Settings & Activity Center overlay (exact requested styling + real sub-pages) */
+.tikk-settings-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 120;
+  background: #f2f3f7;
+  color: #111827;
+  direction: rtl;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+}
+.tikk-settings-overlay.open { display: flex; }
+.st-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  min-height: 54px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.st-header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #111827;
+  flex: 1;
+  text-align: center;
+}
+.st-icon-btn {
+  min-width: 38px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 99px;
+  border: none;
+  background: transparent;
+  color: #111827;
+  font-size: 21px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.st-icon-btn:active { background: rgba(0, 0, 0, 0.06); }
+.st-scroll {
+  flex: 1;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+  overflow-y: auto;
+  padding: 8px 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.st-section-title {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6b7280;
+  margin: 2px 6px -8px;
+}
+.st-card {
+  flex-shrink: 0;
+  background: #ffffff;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+.st-row {
+  width: 100%;
+  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid #f0f1f5;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #111827;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: right;
+  cursor: pointer;
+  font-family: inherit;
+}
+.st-row:last-child { border-bottom: none; }
+.st-row:active { background: #f8f9fc; }
+.st-row .st-ico { width: 24px; text-align: center; font-size: 17px; flex-shrink: 0; }
+.st-row .st-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-meta { font-size: 12.5px; color: #6b7280; font-weight: 600; margin-left: 2px; }
+.st-dot-red { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; display: inline-block; flex-shrink: 0; }
+.st-avatar-sm {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: linear-gradient(135deg, #00f0ff, #ff2e63);
+  color: #fff; font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.st-chev { color: #9ca3af; font-size: 19px; line-height: 1; flex-shrink: 0; }
+.st-version { flex-shrink: 0; text-align: center; font-size: 12px; color: #6b7280; padding: 6px 0 12px; direction: ltr; }
+
+/* Sub-page controls */
+.st-panel-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+  color: #1f2937;
+}
+.st-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f0f1f5;
+  gap: 10px;
+}
+.st-switch-row:last-child { border-bottom: none; }
+.st-switch-row input[type="checkbox"] {
+  width: 20px; height: 20px; accent-color: #0ea5e9; cursor: pointer;
+}
+.st-select {
+  width: 100%;
+  background: #f3f4f6;
+  color: #111827;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.st-primary-btn {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #00c4d4, #ff2e63);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+.st-danger-btn {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #dc2626;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+.st-item-box {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

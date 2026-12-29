@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>تكك 2 – Tikk 2</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <link rel="stylesheet" href="/css/styles.css?v=6" />
+  <link rel="stylesheet" href="/css/settings.css?v=6" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Splash Screen -->
+    <div id="splash" class="splash">
+      <img src="/assets/icon.svg" alt="Tikk Logo" />
+      <h1>TIKK 2</h1>
+      <div class="muted">تكك 2 • 3D Short Video, Live & Gifts</div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <!-- HOME VIEW -->
+    <section id="view-home" class="view active">
+      <div class="home-topbar">
+        <button class="live-pill-top" id="btn-top-live">● <span data-i18n="liveBadge">بث مباشر</span></button>
+        <button class="home-tab" data-feed-tab="following" data-i18n="following">أتابعهم</button>
+        <button class="home-tab active" data-feed-tab="foryou" data-i18n="forYou">لك</button>
+      </div>
+      <div id="feed-scroller" class="feed-scroller"></div>
+    </section>
+
+    <!-- EXPLORE VIEW -->
+    <section id="view-explore" class="view">
+      <div class="page-pad">
+        <h2 class="page-title" data-i18n="exploreTitle">استكشاف العالم</h2>
+        <div class="row">
+          <input id="explore-q" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث عن فيديو، هاشتاغ أو مستخدم..." />
+          <button class="btn" id="btn-explore-search">🔍</button>
+        </div>
+        <div class="grid-2">
+          <select id="filter-country">
+            <option value="" data-i18n="allCountries">كل الدول</option>
+            <option value="IQ">العراق (IQ)</option>
+            <option value="SA">السعودية (SA)</option>
+            <option value="EG">مصر (EG)</option>
+            <option value="AE">الإمارات (AE)</option>
+            <option value="US">USA (US)</option>
+            <option value="GB">UK (GB)</option>
+            <option value="TR">Türkiye (TR)</option>
+          </select>
+          <select id="filter-lang">
+            <option value="" data-i18n="allLanguages">كل اللغات</option>
+            <option value="ar">العربية الفصحى (ar)</option>
+            <option value="ar-IQ">العربية - العراقية (IQ)</option>
+            <option value="ar-EG">العربية - المصرية (EG)</option>
+            <option value="ar-KW">العربية - الكويتية (KW)</option>
+            <option value="ku">کوردی سۆرانی (ku)</option>
+            <option value="en">English (en)</option>
+            <option value="tr">Türkçe - التركية (tr)</option>
+            <option value="ko">한국어 - الكورية (ko)</option>
+            <option value="zh">中文 - الصينية (zh)</option>
+            <option value="ja">日本語 - اليابانية (ja)</option>
+            <option value="fa">فارسی - الفارسية (fa)</option>
+            <option value="hi">हिन्दी - الهندية (hi)</option>
+            <option value="fr">Français - الفرنسية (fr)</option>
+            <option value="es">Español - الإسبانية (es)</option>
+            <option value="de">Deutsch - الألمانية (de)</option>
+            <option value="ru">Русский - الروسية (ru)</option>
+          </select>
+        </div>
+        <div class="row-wrap">
+          <button class="chip active" data-sort="latest" data-i18n="sortLatest">الأحدث</button>
+          <button class="chip" data-sort="views" data-i18n="sortViews">الأكثر مشاهدة</button>
+          <button class="chip" data-cat="">الكل</button>
+          <button class="chip" data-cat="travel">Travel</button>
+          <button class="chip" data-cat="nature">Nature</button>
+          <button class="chip" data-cat="creative">Creative</button>
+          <button class="chip" data-cat="music">Music</button>
+        </div>
+        <div class="muted" style="font-weight:700;">⭐ المبدعون المميزون (Creators)</div>
+        <div id="featured-creators-strip" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;"></div>
+        <div id="explore-users" class="row-wrap"></div>
+        <div id="explore-grid" class="grid-3"></div>
+      </div>
+    </section>
+
+    <!-- CREATE VIEW -->
+    <section id="view-create" class="view">
+      <div class="page-pad">
+        <h2 class="page-title" data-i18n="createTitle">إنشاء محتوى جديد</h2>
+        <div class="cam-box">
+          <video id="create-video-preview" playsinline controls></video>
+        </div>
+        <div class="row-wrap">
+          <button class="btn-secondary grow" id="btn-cam-open" data-i18n="openCamera">فتح الكاميرا</button>
+          <button class="btn-secondary" id="btn-cam-flip" data-i18n="switchCamera">تبديل</button>
+          <button class="btn-danger" id="btn-cam-rec" data-i18n="startRec">تسجيل</button>
+        </div>
+        <div class="card">
+          <label class="muted" data-i18n="uploadGallery">رفع من المعرض</label>
+          <input type="file" id="create-file" accept="video/*,image/*" />
+          <textarea id="create-caption" data-i18n-placeholder="captionPlaceholder" placeholder="اكتب وصف الفيديو..."></textarea>
+          <input id="create-hashtags" data-i18n-placeholder="hashtagsPlaceholder" placeholder="هاشتاغات (#تكك,#السفر)" />
+          <select id="create-music">
+            <option value="Original Audio|Original">Original Audio (صوت أصلي)</option>
+            <option value="Cyan Drift|Tikk Licensed CC0">Cyan Drift — Tikk Licensed Beat</option>
+            <option value="Kurdish Acoustic Horizon|Tikk Licensed CC0">Kurdish Acoustic Horizon — Licensed</option>
+            <option value="Urban Night Pulse|Tikk Licensed CC0">Urban Night Pulse — Licensed</option>
+          </select>
+          <div class="grid-2">
+            <select id="create-privacy">
+              <option value="public" data-i18n="privacyPublic">عام (للجميع)</option>
+              <option value="friends" data-i18n="privacyFriends">الأصدقاء فقط</option>
+              <option value="private" data-i18n="privacyPrivate">خاص (أنا فقط)</option>
+            </select>
+            <select id="create-category">
+              <option value="general">General</option>
+              <option value="travel">Travel</option>
+              <option value="nature">Nature</option>
+              <option value="creative">Creative</option>
+              <option value="music">Music</option>
+              <option value="sports">Sports</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="muted">فلتر سريع:</span>
+            <button class="chip active" data-filter="none">عادي</button>
+            <button class="chip" data-filter="contrast(1.25) saturate(1.3)">حيوي</button>
+            <button class="chip" data-filter="grayscale(1)">أبيض/أسود</button>
+            <button class="chip" data-filter="sepia(0.65)">دافئ</button>
+          </div>
+          <button class="btn" id="btn-publish-post" data-i18n="publishBtn">نشر الآن</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE VIEW -->
+    <section id="view-live" class="view">
+      <div class="page-pad">
+        <h2 class="page-title" data-i18n="liveTitle">البث المباشر</h2>
+        <div class="card">
+          <input id="live-title-input" placeholder="عنوان البث المباشر..." />
+          <div class="row">
+            <button class="btn grow" id="btn-start-live" data-i18n="startLiveBtn">بدء بث مباشر</button>
+            <button class="btn-danger" id="btn-end-live" style="display:none;" data-i18n="endLiveBtn">إنهاء البث</button>
+          </div>
+        </div>
+        <div id="active-live-panel" class="card" style="display:none;">
+          <div class="row">
+            <b id="live-room-title" class="grow"></b>
+            <span class="badge-source">👁 <span id="live-viewer-count">1</span> <span data-i18n="viewers">مشاهد</span></span>
+          </div>
+          <div class="cam-box" style="max-height:240px;">
+            <video id="live-video-preview" playsinline muted></video>
+          </div>
+          <div id="live-comments-box" class="live-chat-box"></div>
+          <div class="row">
+            <input id="live-comment-input" data-i18n-placeholder="commentPlaceholder" placeholder="اكتب تعليقاً..." />
+            <button class="btn-secondary" id="btn-open-gifts" title="Gifts">🎁</button>
+            <button class="btn" id="btn-live-comment-send" data-i18n="sendComment">إرسال</button>
+          </div>
+        </div>
+        <div id="live-rooms-list" class="card">
+          <div class="muted">البثوث النشطة الآن:</div>
+          <div id="live-rooms-container"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INBOX VIEW -->
+    <section id="view-inbox" class="view">
+      <div class="page-pad">
+        <h2 class="page-title" data-i18n="inboxTitle">الإشعارات والرسائل</h2>
+        <div class="row-wrap">
+          <button class="chip active" data-inbox-tab="notifications" data-i18n="notificationsTab">الإشعارات</button>
+          <button class="chip" data-inbox-tab="messages" data-i18n="messagesTab">الرسائل الخاصة</button>
+        </div>
+        <div id="inbox-notifications" class="card"></div>
+        <div id="inbox-messages" class="card" style="display:none;">
+          <div id="dm-threads-list"></div>
+          <div id="dm-chat-panel" style="display:none; margin-top:8px;">
+            <b id="dm-peer-name"></b>
+            <div id="dm-chat-box" class="live-chat-box" style="margin:8px 0;"></div>
+            <div class="row">
+              <input id="dm-input" placeholder="اكتب رسالة خاصة..." />
+              <button class="btn" id="btn-dm-send">إرسال</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROFILE VIEW -->
+    <section id="view-profile" class="view">
+      <div class="page-pad">
+        <div class="row">
+          <h2 class="page-title grow" data-i18n="profileTitle">الملف الشخصي</h2>
+          <button class="btn-secondary" id="btn-open-settings" style="font-size:12px;">⚙️ الإعدادات</button>
+          <a href="/admin" target="_blank" class="btn-secondary" style="text-decoration:none;font-size:12px;" data-i18n="adminLink">لوحة الإدارة</a>
+        </div>
+        <div id="profile-auth-box" class="card"></div>
+        <div id="profile-main-box" style="display:none; flex-direction:column; gap:12px;"></div>
+        <div class="card">
+          <label class="muted" data-i18n="languageSetting">اللغة</label>
+          <select id="lang-switcher">
+            <option value="ar">العربية (RTL)</option>
+            <option value="en">English (LTR)</option>
+            <option value="ku">کوردی سۆرانی (RTL)</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMMENTS / GENERIC SHEET -->
+    <div id="sheet-backdrop" class="sheet-backdrop">
+      <div class="sheet">
+        <div class="sheet-header">
+          <b id="sheet-title">Comments</b>
+          <button class="btn-secondary" id="sheet-close">✕</button>
+        </div>
+        <div id="sheet-body"></div>
+      </div>
+    </div>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-nav="home"><span class="ico">🏠</span><span data-i18n="navHome">الرئيسية</span></button>
+      <button class="nav-btn" data-nav="explore"><span class="ico">🧭</span><span data-i18n="navExplore">استكشف</span></button>
+      <button class="nav-btn" data-nav="create"><span class="nav-create-pill">＋</span></button>
+      <button class="nav-btn" data-nav="inbox"><span class="ico">💬</span><span data-i18n="navInbox">الرسائل</span></button>
+      <button class="nav-btn" data-nav="profile"><span class="ico">👤</span><span data-i18n="navProfile">حسابي</span></button>
+    </nav>
+  </div>
+
+  <script src="/js/i18n.js?v=6"></script>
+  <script src="/js/api.js?v=6"></script>
+  <script src="/js/camera.js?v=6"></script>
+  <script src="/js/live.js?v=6"></script>
+  <script src="/js/settings.js?v=6"></script>
+  <script src="/js/app.js?v=6"></script>
+</body>
+</html>
