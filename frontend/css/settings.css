@@ -164,3 +164,40 @@
   flex-direction: column;
   gap: 4px;
 }
+
+/* Neutral settings UI: no colorful gradients or tinted controls on settings pages. */
+.tikk-settings-overlay {
+  background: #fff !important;
+  color: #111 !important;
+}
+.tikk-settings-overlay .st-header,
+.tikk-settings-overlay .st-scroll,
+.tikk-settings-overlay .st-card,
+.tikk-settings-overlay .st-panel-body,
+.tikk-settings-overlay .st-switch-row,
+.tikk-settings-overlay .st-item-box {
+  background: #fff !important;
+  color: #111 !important;
+  box-shadow: none !important;
+}
+.tikk-settings-overlay .st-primary-btn,
+.tikk-settings-overlay .st-danger-btn,
+.tikk-settings-overlay .st-icon-btn,
+.tikk-settings-overlay .st-select,
+.tikk-settings-overlay .st-row {
+  background: #fff !important;
+  background-image: none !important;
+  color: #111 !important;
+  border: 1px solid #dedede !important;
+  box-shadow: none !important;
+}
+.tikk-settings-overlay .st-header h2,
+.tikk-settings-overlay .st-label,
+.tikk-settings-overlay .st-section-title,
+.tikk-settings-overlay .st-meta,
+.tikk-settings-overlay .st-panel-body span,
+.tikk-settings-overlay .st-switch-row span {
+  color: #111 !important;
+}
+.tikk-settings-overlay input[type="checkbox"],
+.tikk-settings-overlay input[type="range"] { accent-color: #111; }
