@@ -1,5 +1,7 @@
 import json
+import threading
 import urllib.parse
+import urllib.error
 import urllib.request
 
 from .config import PEXELS_API_KEY, PIXABAY_API_KEY
@@ -100,6 +102,7 @@ def ensure_starter_content():
     with db_tx() as conn:
         count = conn.execute("SELECT COUNT(*) AS c FROM posts").fetchone()["c"]
         if count > 0:
+            _start_auto_sync_if_configured()
             return 0
         ts = now_ts()
         added = 0
@@ -144,7 +147,38 @@ def ensure_starter_content():
                 ts,
             ),
         )
+        _start_auto_sync_if_configured()
         return added
+
+
+def _start_auto_sync_if_configured():
+    """Automatically populates licensed videos on startup when API keys are set (ideal for ephemeral free hosting)."""
+    if not (PIXABAY_API_KEY and PIXABAY_API_KEY.strip()):
+        return
+
+    def _worker():
+        try:
+            with db_tx() as conn:
+                existing = conn.execute("SELECT COUNT(*) AS c FROM posts WHERE source_type = 'pixabay'").fetchone()["c"]
+            if existing >= 5:
+                return
+            total = 0
+            for topic, lang, country in [
+                ("nature", "en", "US"),
+                ("city", "en", "US"),
+                ("cars", "en", "US"),
+                ("travel", "en", "US"),
+            ]:
+                res = sync_from_pixabay(query=topic, per_page=10, language=lang, country=country)
+                total += int(res.get("items_added") or 0)
+            if total > 0:
+                with db_tx() as conn:
+                    conn.execute("DELETE FROM posts WHERE source_type = 'licensed_api'")
+                print(f"[Tikk 2] Auto-synced {total} live Pixabay videos on startup.")
+        except Exception as exc:
+            print(f"[Tikk 2] Auto-sync warning: {exc}")
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def sync_from_pexels(query: str = "nature", per_page: int = 10, language: str = "en", country: str = "US") -> dict:
@@ -216,19 +250,26 @@ def sync_from_pixabay(query: str = "city", per_page: int = 10, language: str = "
             "note": "Set PIXABAY_API_KEY in .env to fetch live licensed videos from Pixabay API.",
         }
     params = urllib.parse.urlencode(
-        {"key": PIXABAY_API_KEY, "q": query, "per_page": min(max(per_page, 3), 20), "lang": language}
+        {"key": PIXABAY_API_KEY.strip(), "q": query, "per_page": min(max(per_page, 3), 20), "lang": language}
     )
     url = f"https://pixabay.com/api/videos/?{params}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept": "application/json",
+        },
+    )
     try:
-        with urllib.request.urlopen(url, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         added = 0
         ts = now_ts()
         with db_tx() as conn:
             for hit in data.get("hits", []):
                 videos = hit.get("videos", {})
-                chosen = videos.get("medium") or videos.get("small") or videos.get("large")
-                if not chosen or not chosen.get("url"):
+                chosen = videos.get("small") or videos.get("tiny") or videos.get("medium") or videos.get("large")
+                if not chosen or not str(chosen.get("url") or "").startswith("https://"):
                     continue
                 source_url = hit.get("pageURL", "")
                 exists = conn.execute("SELECT id FROM posts WHERE source_url = ?", (source_url,)).fetchone()
@@ -265,5 +306,12 @@ def sync_from_pixabay(query: str = "city", per_page: int = 10, language: str = "
                 (new_id("syn"), added, f"Query={query}", ts),
             )
         return {"provider": "pixabay", "status": "ok", "items_added": added}
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read().decode("utf-8", errors="ignore")[:180]
+        except Exception:
+            pass
+        return {"provider": "pixabay", "status": "error", "items_added": 0, "note": f"HTTP {exc.code}: {detail or exc.reason}"}
     except Exception as exc:
         return {"provider": "pixabay", "status": "error", "items_added": 0, "note": str(exc)}

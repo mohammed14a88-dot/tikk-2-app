@@ -31,6 +31,52 @@ jobs:
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
 
+      - name: Inject Android camera, mic permissions & custom launcher icon
+        run: |
+          python3 -c '
+          from pathlib import Path
+          mf = Path("android/app/src/main/AndroidManifest.xml")
+          xml = mf.read_text(encoding="utf-8")
+          perms = [
+              "<uses-permission android:name=\"android.permission.CAMERA\" />",
+              "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+              "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />",
+              "<uses-permission android:name=\"android.permission.READ_MEDIA_VIDEO\" />",
+              "<uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\" />",
+              "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />",
+              "<uses-feature android:name=\"android.hardware.camera.autofocus\" android:required=\"false\" />",
+          ]
+          insert = "\n    ".join(p for p in perms if p not in xml)
+          if insert:
+              xml = xml.replace("</manifest>", f"    {insert}\n</manifest>", 1)
+              mf.write_text(xml, encoding="utf-8")
+              print("Injected permissions into AndroidManifest.xml")
+          '
+          if [ -f android-config/ic_launcher_source.png ]; then
+            pip install -q pillow || true
+            python3 -c '
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          src = Image.open("android-config/ic_launcher_source.png").convert("RGBA")
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          fg_sizes = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
+          res = Path("android/app/src/main/res")
+          for dpi, sz in sizes.items():
+              d = res / f"mipmap-{dpi}"
+              d.mkdir(parents=True, exist_ok=True)
+              sq = src.resize((sz, sz), Image.Resampling.LANCZOS)
+              sq.save(d / "ic_launcher.png")
+              mask = Image.new("L", (sz, sz), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, sz - 1, sz - 1), fill=255)
+              rnd = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+              rnd.paste(sq, (0, 0), mask)
+              rnd.save(d / "ic_launcher_round.png")
+              fsz = fg_sizes[dpi]
+              src.resize((fsz, fsz), Image.Resampling.LANCZOS).save(d / "ic_launcher_foreground.png")
+          print("Generated Android launcher icons")
+          '
+          fi
+
       - name: Build Debug APK
         working-directory: android
         run: |

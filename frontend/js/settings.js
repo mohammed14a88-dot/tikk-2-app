@@ -206,6 +206,7 @@ window.TikkSettings = (() => {
     main.classList.remove("open");
     act.classList.remove("open");
     sub.classList.add("open");
+    try { history.pushState({ tikkLayer: "settings_sub" }, ""); } catch (_) {}
     document.getElementById("st-sub-back").onclick = () => {
       sub.classList.remove("open");
       (backTarget === "activity" ? act : main).classList.add("open");
@@ -238,7 +239,7 @@ window.TikkSettings = (() => {
     const toast = (m) => ctxRef.toast && ctxRef.toast(m);
     const closeAll = () => { main.classList.remove("open"); act.classList.remove("open"); document.getElementById("tikk-settings-sub").classList.remove("open"); };
 
-    if (action === "open_activity") { main.classList.remove("open"); act.classList.add("open"); return; }
+    if (action === "open_activity") { main.classList.remove("open"); act.classList.add("open"); try { history.pushState({ tikkLayer: "settings_act" }, ""); } catch (_) {} return; }
     if (action === "live") { closeAll(); ctxRef.switchView("live"); return; }
     if (action === "inbox") { closeAll(); ctxRef.switchView("inbox"); return; }
 
@@ -557,7 +558,8 @@ window.TikkSettings = (() => {
       b.addEventListener("click", () => main.classList.remove("open"))
     );
     act.querySelectorAll("[data-st-back-main]").forEach((b) =>
-      b.addEventListener("click", () => { act.classList.remove("open"); main.classList.add("open"); })
+      b.addEventListener("click", () => { act.classList.remove("open"); main.classList.add("open");
+    try { history.pushState({ tikkLayer: "settings_main" }, ""); } catch (_) {} })
     );
     shell.querySelectorAll("[data-st-action]").forEach((row) =>
       row.addEventListener("click", () => handleAction(row.dataset.stAction, main, act))

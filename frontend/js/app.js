@@ -110,7 +110,7 @@
     if (document.hidden) pauseAllFeedMedia();
   });
 
-  function switchView(name) {
+  function switchView(name, pushHist = true) {
     document.body.classList.toggle("on-home-view", name === "home");
     $$(".view").forEach((v) => v.classList.remove("active"));
     $(`#view-${name}`).classList.add("active");
@@ -126,12 +126,16 @@
     if (name === "live") loadLiveRooms();
     if (name === "inbox") loadInbox();
     if (name === "profile") renderProfile();
+    if (pushHist && name !== "home") {
+      try { history.pushState({ tikkView: name }, ""); } catch (_) {}
+    }
   }
 
   function openSheet(title, html) {
     $("#sheet-title").textContent = title;
     $("#sheet-body").innerHTML = html;
     $("#sheet-backdrop").classList.add("open");
+    try { history.pushState({ tikkLayer: "sheet" }, ""); } catch (_) {}
   }
   function closeSheet() {
     $("#sheet-backdrop").classList.remove("open");
@@ -375,6 +379,9 @@
         scroller.innerHTML = `<div class="empty-state" style="padding-top:160px;">${t("noPosts")}</div>`;
         return;
       }
+      const _niList = JSON.parse(localStorage.getItem("tikk_not_interested") || "[]");
+      const _visibleItems = data.items.filter((it) => !_niList.includes(String(it.id)));
+      data.items = _visibleItems.length ? _visibleItems : data.items;
       scroller.innerHTML = data.items
         .map((p) => {
           const initials = (p.author.display_name || p.author.username || "T")[0].toUpperCase();
@@ -470,6 +477,19 @@
         }, 120);
       }, { passive: true });
       scroller.querySelectorAll(".video-card").forEach((c) => {
+        const vEl = c.querySelector("video");
+        if (vEl) {
+          vEl.addEventListener("error", () => {
+            c.dataset.broken = "1";
+            if (!c.querySelector(".vid-broken-banner")) {
+              const b = document.createElement("div");
+              b.className = "vid-broken-banner";
+              b.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0a0a0a;color:#fff;z-index:2;text-align:center;padding:24px;";
+              b.innerHTML = '<div style="font-size:32px;">⚠️</div><div style="font-size:14px;opacity:0.85;">تعذّر تشغيل هذا الفيديو — اسحب للتالي</div>';
+              c.appendChild(b);
+            }
+          });
+        }
         videoObserver.observe(c);
         // Tap video to toggle mute/play
         c.addEventListener("click", (e) => {
@@ -573,12 +593,10 @@
         btn.addEventListener("click", () => openCommentsSheet(btn.dataset.commentId))
       );
       scroller.querySelectorAll("[data-share-id]").forEach((btn) =>
-        btn.addEventListener("click", async () => {
-          const url = `${location.origin}/?post=${btn.dataset.shareId}`;
-          try {
-            await navigator.clipboard.writeText(url);
-          } catch (_) {}
-          toast(t("shareCopied"));
+        btn.addEventListener("click", () => {
+          const post = postMap[btn.dataset.shareId];
+          const card = btn.closest(".video-card");
+          if (post && card) openShareSheet(post, card);
         })
       );
       scroller.querySelectorAll("[data-report-id]").forEach((btn) =>
@@ -1142,6 +1160,174 @@
     setupLive();
     await loadFeed();
     setTimeout(() => $("#splash").classList.add("hidden"), 450);
+  }
+
+
+  function openShareSheet(post, card) {
+    const shareUrl = `${location.origin.startsWith("http") ? location.origin : "https://tikk-2-app.onrender.com"}/?post=${post.id}`;
+    const v = card.querySelector("video");
+    const curSpeed = v ? v.playbackRate : 1;
+    openSheet(
+      "مشاركة وخيارات الفيديو",
+      `<div class="card" style="gap:10px;">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+          <button class="btn-secondary" id="sh-native" style="padding:12px 6px;font-size:12px;">📤<br/>مشاركة بأي تطبيق</button>
+          <button class="btn-secondary" id="sh-copy" style="padding:12px 6px;font-size:12px;">🔗<br/>نسخ الرابط</button>
+          <button class="btn-secondary" id="sh-download" style="padding:12px 6px;font-size:12px;">⬇️<br/>تنزيل</button>
+          <button class="btn-secondary" id="sh-collection" style="padding:12px 6px;font-size:12px;">📁<br/>إنشاء مجموعة</button>
+          <button class="btn-secondary" id="sh-sticker" style="padding:12px 6px;font-size:12px;">🏷️<br/>إنشاء ملصق</button>
+          <button class="btn-secondary" id="sh-notint" style="padding:12px 6px;font-size:12px;">🙈<br/>غير مهتم</button>
+        </div>
+        <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:10px;">
+          <div class="muted" style="font-size:12px;margin-bottom:6px;">⏩ سرعة التشغيل (الحالية: ${curSpeed}x)</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${[0.5, 1, 1.25, 1.5, 2].map((sp) => `<button class="tool-pill ${curSpeed === sp ? "active" : ""}" data-speed="${sp}">${sp}x</button>`).join("")}
+          </div>
+        </div>
+        <button class="btn-danger" id="sh-report" style="margin-top:4px;">🚨 إبلاغ</button>
+      </div>`
+    );
+    const body = $("#sheet-body");
+    body.querySelector("#sh-native").onclick = async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "تكك 2 (Tikk 2)", text: post.caption || "شاهد هذا الفيديو على تكك 2", url: shareUrl });
+          closeSheet();
+          return;
+        } catch (_) {}
+      }
+      try { await navigator.clipboard.writeText(shareUrl); } catch (_) {}
+      toast("تم نسخ الرابط — الصقه بأي تطبيق للمشاركة");
+      closeSheet();
+    };
+    body.querySelector("#sh-copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(shareUrl); } catch (_) {}
+      toast("تم نسخ رابط الفيديو!");
+      closeSheet();
+    };
+    body.querySelector("#sh-download").onclick = () => {
+      if (!post.media_url) return toast("لا يوجد رابط تنزيل");
+      const a = document.createElement("a");
+      a.href = post.media_url;
+      a.download = `tikk2-${post.id}.mp4`;
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("جاري فتح / تنزيل الفيديو...");
+      closeSheet();
+    };
+    body.querySelector("#sh-notint").onclick = () => {
+      const list = JSON.parse(localStorage.getItem("tikk_not_interested") || "[]");
+      if (!list.includes(String(post.id))) list.push(String(post.id));
+      localStorage.setItem("tikk_not_interested", JSON.stringify(list));
+      card.remove();
+      toast("تم الإخفاء — لن نعرض لك محتوى مشابه");
+      closeSheet();
+    };
+    body.querySelectorAll("[data-speed]").forEach((b) => {
+      b.onclick = () => {
+        const sp = parseFloat(b.dataset.speed);
+        if (v) v.playbackRate = sp;
+        toast(`سرعة التشغيل: ${sp}x`);
+        closeSheet();
+      };
+    });
+    body.querySelector("#sh-collection").onclick = () => {
+      const name = prompt("اكتب اسم المجموعة الجديدة:", "مفضلتي");
+      if (!name) return;
+      const cols = JSON.parse(localStorage.getItem("tikk_collections") || "{}");
+      if (!cols[name]) cols[name] = [];
+      if (!cols[name].includes(String(post.id))) cols[name].push(String(post.id));
+      localStorage.setItem("tikk_collections", JSON.stringify(cols));
+      toast(`تمت الإضافة إلى مجموعة "${name}"`);
+      closeSheet();
+    };
+    body.querySelector("#sh-sticker").onclick = () => {
+      if (!v || !v.videoWidth) {
+        toast("شغّل الفيديو أولاً ثم اضغط إنشاء ملصق");
+        return;
+      }
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.min(v.videoWidth, 512);
+        canvas.height = Math.round((canvas.width / v.videoWidth) * v.videoHeight);
+        canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
+        const pngUrl = canvas.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = pngUrl;
+        a.download = `tikk2-sticker-${post.id}.png`;
+        a.click();
+        toast("تم حفظ الملصق PNG!");
+        closeSheet();
+      } catch (_) {
+        toast("المصدر الخارجي يمنع قص الملصق — جرّب مع فيديو مرفوع مباشرة");
+      }
+    };
+    body.querySelector("#sh-report").onclick = () => {
+      closeSheet();
+      const repBtn = card.querySelector("[data-report-id]");
+      if (repBtn) repBtn.click();
+    };
+  }
+
+
+  // ---- Hardware / System Back Button Handler (TikTok-style in-app back) ----
+  function handlePhoneBack() {
+    const sub = $("#tikk-settings-sub");
+    if (sub && sub.classList.contains("open")) {
+      const subBack = sub.querySelector("#st-sub-back");
+      if (subBack) { subBack.click(); return true; }
+      sub.classList.remove("open");
+      const main = $("#tikk-settings-main");
+      if (main) main.classList.add("open");
+      return true;
+    }
+    const act = $("#tikk-settings-activity");
+    if (act && act.classList.contains("open")) {
+      act.classList.remove("open");
+      const main = $("#tikk-settings-main");
+      if (main) main.classList.add("open");
+      return true;
+    }
+    const main = $("#tikk-settings-main");
+    if (main && main.classList.contains("open")) {
+      main.classList.remove("open");
+      return true;
+    }
+    const sheet = $("#sheet-backdrop");
+    if (sheet && sheet.classList.contains("open")) {
+      closeSheet();
+      return true;
+    }
+    const activeView = $(".view.active");
+    if (activeView && activeView.id !== "view-home") {
+      switchView("home", false);
+      return true;
+    }
+    return false;
+  }
+
+  // Keep a base guard state so pressing Back on home doesn't accidentally kill the app on first tap
+  try {
+    history.replaceState({ tikkRoot: true }, "");
+  } catch (_) {}
+
+  window.addEventListener("popstate", () => {
+    const handled = handlePhoneBack();
+    if (!handled) {
+      // Already on home screen with nothing open
+      try { history.pushState({ tikkRoot: true }, ""); } catch (_) {}
+      toast("اضغط مرة أخرى للخروج أو أغلق التطبيق من المهام");
+    }
+  });
+
+  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.addListener) {
+    window.Capacitor.Plugins.App.addListener("backButton", () => {
+      if (!handlePhoneBack()) {
+        try { window.Capacitor.Plugins.App.exitApp(); } catch (_) {}
+      }
+    });
   }
 
   boot();
