@@ -89,6 +89,31 @@ jobs:
           '
           fi
 
+      - name: Keep Android back navigation inside Tikk
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          mf = Path("android/app/src/main/AndroidManifest.xml")
+          xml = mf.read_text()
+          xml = xml.replace("<application", '<application android:enableOnBackInvokedCallback="false"', 1)
+          mf.write_text(xml)
+          for ma in Path("android/app/src/main/java").rglob("MainActivity.java"):
+              code = ma.read_text()
+              method = """
+              @Override
+              public void onBackPressed() {
+                  try {
+                      getBridge().getWebView().evaluateJavascript(
+                          "if(window.tikkHandlePhoneBack){window.tikkHandlePhoneBack();}", null);
+                  } catch (Exception ignored) {}
+              }
+          """
+              idx = code.rfind("}")
+              if idx < 0:
+                  raise RuntimeError("MainActivity class not found")
+              ma.write_text(code[:idx] + method + code[idx:])
+          PY
+
       - name: Build Debug APK
         working-directory: android
         run: |
