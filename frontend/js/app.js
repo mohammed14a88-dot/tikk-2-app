@@ -760,7 +760,7 @@
             </div>
             <div class="tk-fs-bottom">
               <div class="tk-fs-author"><bdi dir="ltr">@${p.author?.username || "friend"}</bdi></div>
-              <div class="tk-fs-caption">${p.caption || ""}</div>
+              
             </div>
           </div>`;
       }).join("");
