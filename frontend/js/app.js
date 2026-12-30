@@ -2072,6 +2072,8 @@
     return false;
   }
 
+  window.tikkHandlePhoneBack = handlePhoneBack;
+
   // Maintain a history guard so Android back cannot leave the WebView.
   function guardPhoneBack() {
     try { history.pushState({ tikkRoot: true }, ""); } catch (_) {}
