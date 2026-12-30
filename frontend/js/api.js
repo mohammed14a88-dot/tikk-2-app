@@ -33,10 +33,11 @@ window.TikkAPI = (() => {
     getToken,
     setToken,
     health: () => request("/api/health"),
+    authConfig: () => request("/api/config/auth"),
     me: () => request("/api/auth/me"),
     register: (body) => request("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
     login: (body) => request("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
-    oauth: (provider) => request(`/api/auth/${provider}`, { method: "POST", body: "{}" }),
+    oauth: (provider, credential = "") => request(`/api/auth/${provider}`, { method: "POST", body: JSON.stringify(credential ? { credential } : {}) }),
     updateMe: (body) => request("/api/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
     deleteMe: () => request("/api/auth/me", { method: "DELETE" }),
     feed: (params = {}) => {
