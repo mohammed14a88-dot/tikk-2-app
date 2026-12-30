@@ -93,3 +93,33 @@ def verify_oauth_placeholder_note(provider: str) -> dict:
             "message": "Facebook OAuth ready" if configured else "Facebook OAuth requires FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in .env",
         }
     return {"provider": provider, "configured": False, "message": "Unsupported provider"}
+
+
+def verify_google_credential(credential: str, client_id: str) -> dict:
+    """Verify a Google Identity Services ID token against Google's tokeninfo endpoint."""
+    import urllib.parse
+    import urllib.request
+
+    if not credential or not client_id:
+        raise ValueError("Google sign-in is not configured")
+    url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": credential})
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            claims = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("Google could not verify this sign-in. Please try again.") from exc
+    if claims.get("aud") != client_id:
+        raise ValueError("Google sign-in client ID does not match this application")
+    if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise ValueError("Invalid Google token issuer")
+    try:
+        if int(claims.get("exp", "0")) <= int(time.time()):
+            raise ValueError("Google sign-in token has expired")
+    except (TypeError, ValueError):
+        raise ValueError("Invalid Google sign-in token expiry")
+    if str(claims.get("email_verified", "")).lower() != "true":
+        raise ValueError("A verified Google email address is required")
+    if not claims.get("sub") or not claims.get("email"):
+        raise ValueError("Google did not return a verified account")
+    return claims
