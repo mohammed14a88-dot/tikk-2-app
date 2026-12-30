@@ -17,7 +17,7 @@
   };
 
   const $ = (sel) => document.querySelector(sel);
-  const $ = (sel) => Array.from(document.querySelectorAll(sel));
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
   window.tikkGoogleCredential = async (response) => {
     try {
