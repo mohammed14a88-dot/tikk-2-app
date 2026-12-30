@@ -538,3 +538,34 @@ body.on-create-view .bottom-nav {
   justify-content: center;
   cursor: pointer;
 }
+
+/* ---- v10.2 Compact Horizontal TikTok Share Sheet (Note 1) ---- */
+#sheet-backdrop.tk-share-mode .sheet-box {
+  max-height: 44vh !important;
+  height: auto !important;
+  padding: 10px 0 14px !important;
+  border-radius: 16px 16px 0 0 !important;
+  overflow: hidden !important;
+}
+#sheet-backdrop.tk-share-mode #sheet-body {
+  padding: 0 !important;
+  overflow: visible !important;
+}
+#sheet-backdrop.tk-share-mode .tk-share-row {
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  padding: 7px 14px !important;
+  gap: 12px !important;
+  scroll-snap-type: x proximity;
+}
+#sheet-backdrop.tk-share-mode .tk-circle-icon {
+  width: 46px !important;
+  height: 46px !important;
+  font-size: 20px !important;
+}
+#sheet-backdrop.tk-share-mode .tk-circle-item {
+  min-width: 58px !important;
+  max-width: 62px !important;
+  font-size: 10.5px !important;
+  scroll-snap-align: start;
+}

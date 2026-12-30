@@ -52,6 +52,18 @@ jobs:
               mf.write_text(xml, encoding="utf-8")
               print("Injected permissions into AndroidManifest.xml")
           '
+          python3 -c '
+          from pathlib import Path
+          for ma in Path("android/app/src/main/java").rglob("MainActivity.java"):
+              code = ma.read_text(encoding="utf-8")
+              if "setMediaPlaybackRequiresUserGesture" not in code:
+                  override = "\n    @Override\n    public void onStart() {\n        super.onStart();\n        try {\n            getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);\n        } catch (Exception ignored) {}\n    }\n}"
+                  idx = code.rfind("}")
+                  if idx != -1:
+                      code = code[:idx] + override
+                      ma.write_text(code, encoding="utf-8")
+                      print("Enabled WebView autoplay with sound in", ma)
+          '
           if [ -f android-config/ic_launcher_source.png ]; then
             pip install -q pillow || true
             python3 -c '

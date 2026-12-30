@@ -84,6 +84,15 @@
 
 
   // ---- TIKK 2 v6: Guaranteed Auto-Pause for Videos & YouTube Iframes ----
+  function playYouTubeIframe(ifr) {
+    if (!ifr || !ifr.contentWindow) return;
+    try {
+      ifr.contentWindow.postMessage(JSON.stringify({ event: "command", func: "unMute", args: [] }), "*");
+      ifr.contentWindow.postMessage(JSON.stringify({ event: "command", func: "setVolume", args: [100] }), "*");
+      ifr.contentWindow.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*");
+    } catch (_) {}
+  }
+
   function pauseYouTubeIframe(ifr) {
     if (!ifr || !ifr.contentWindow) return;
     try {
@@ -175,7 +184,7 @@
 
   function buildYouTubeEmbedUrl(baseUrl, subCode) {
     const clean = String(baseUrl || "").split("?")[0];
-    const params = ["rel=0", "playsinline=1", "modestbranding=1", "enablejsapi=1"];
+    const params = ["rel=0", "playsinline=1", "modestbranding=1", "enablejsapi=1", "autoplay=1", "mute=0", "controls=1"];
     const langObj = findSubLang(subCode);
     if (langObj) {
       params.push("cc_load_policy=1", `cc_lang_pref=${encodeURIComponent(langObj.yt)}`, `hl=${encodeURIComponent(langObj.yt)}`);
@@ -458,7 +467,17 @@
             if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
               // Pause every other video & YouTube iframe immediately
               pauseAllFeedMedia(card);
-              if (vid) vid.play().catch(() => {});
+              if (vid) {
+                vid.muted = false;
+                vid.play().catch(() => {
+                  vid.muted = true;
+                  vid.play().catch(() => {});
+                });
+              }
+              if (ifr) {
+                playYouTubeIframe(ifr);
+                setTimeout(() => playYouTubeIframe(ifr), 350);
+              }
               if (card.dataset.postId) API.viewPost(card.dataset.postId).catch(() => {});
             } else {
               if (vid) vid.pause();
