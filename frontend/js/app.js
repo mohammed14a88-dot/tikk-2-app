@@ -1044,90 +1044,294 @@
       ? `<img src="${_resolvedAv}" class="rail-avatar" style="width:68px;height:68px;object-fit:cover;border:2px solid var(--cyan);" alt="avatar" onerror="this.style.display='none'" />`
       : `<div class="rail-avatar" style="width:68px;height:68px;font-size:26px;border:2px solid var(--cyan);">${(u.display_name || "T")[0].toUpperCase()}</div>`;
     mainBox.innerHTML = `
-      <div class="card">
-        <div class="row">
-          <div style="position:relative;cursor:pointer;" id="prof-avatar-wrap" title="تغيير الصورة الشخصية">
-            ${avatarEl}
-            <span style="position:absolute;bottom:-2px;right:-2px;background:var(--coral);color:#fff;width:22px;height:22px;border-radius:50%;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg);">📷</span>
-            <input type="file" id="prof-avatar-file" accept="image/*" style="display:none;" />
+      <div class="card tk-prof-card">
+        <div class="tk-prof-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="position:relative;cursor:pointer;" id="prof-avatar-wrap" title="تغيير الصورة الشخصية">
+              ${avatarEl}
+              <span style="position:absolute;bottom:-2px;right:-2px;background:#161823;color:#fff;width:20px;height:20px;border-radius:50%;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;">+</span>
+              <input type="file" id="prof-avatar-file" accept="image/*" style="display:none;" />
+            </div>
+            <div>
+              <h3 class="tk-prof-name">${u.display_name}</h3>
+              <div class="tk-prof-handle"><bdi dir="ltr">@${u.username}</bdi> · ${u.country || "IQ"}</div>
+            </div>
           </div>
-          <div class="grow">
-            <b style="font-size:17px;">${u.display_name}</b>
-            <div class="muted"><bdi dir="ltr">@${u.username}</bdi> · ${u.country}</div>
-            <div class="muted" style="font-size:11px;color:var(--cyan);">اضغط على الصورة لتغييرها</div>
-          </div>
-          <button class="btn-secondary" id="btn-logout">${t("logout")}</button>
+          <button class="tk-prof-pencil" id="btn-edit-profile-sheet" title="تعديل الملف الشخصي" aria-label="تعديل الملف الشخصي">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
         </div>
-        <div class="stat-row">
-          <div class="stat-box"><b>${u.followers_count}</b><span class="muted">${t("followers")}</span></div>
-          <div class="stat-box"><b>${u.following_count}</b><span class="muted">${t("followingCount")}</span></div>
-          <div class="stat-box"><b>${u.posts_count}</b><span class="muted">${t("postsCount")}</span></div>
+
+        <div class="tk-prof-stats">
+          <div class="tk-prof-stat"><b>${formatCount(u.following_count || 0)}</b><span>${t("followingCount")}</span></div>
+          <div class="tk-prof-stat"><b>${formatCount(u.followers_count || 0)}</b><span>${t("followers")}</span></div>
+          <div class="tk-prof-stat"><b>${formatCount(u.posts_count || 0)}</b><span>${t("postsCount")}</span></div>
         </div>
-        <label class="muted" style="font-size:12px;">الاسم الظاهر (Display Name)</label>
-        <input id="prof-display-name" value="${(u.display_name || "").replace(/"/g, "&quot;")}" placeholder="اكتب اسمك الجديد..." />
-        <label class="muted" style="font-size:12px;">النبذة (Bio)</label>
-        <textarea id="prof-bio" placeholder="اكتب نبذة عنك...">${u.bio || ""}</textarea>
-        <label class="row muted"><input type="checkbox" id="prof-private" style="width:auto;" ${u.is_private ? "checked" : ""}/> ${t("privateAccount")}</label>
-        <button class="btn" id="btn-save-prof">حفظ تعديلات الملف الشخصي</button>
-        <button class="btn-danger" id="btn-delete-acc">${t("deleteAccount")}</button>
+
+        <div class="tk-prof-bio">${u.bio || "أضف سيرة ذاتية من أيقونة القلم ✏️"}</div>
+
+        <div class="tk-prof-tabs" id="tk-prof-tabs">
+          <button class="tk-prof-tab active" data-ptab="posts" title="منشوراتي" aria-label="منشوراتي">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          </button>
+          <button class="tk-prof-tab" data-ptab="private" title="الفيديوهات الخاصة" aria-label="الفيديوهات الخاصة">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          </button>
+          <button class="tk-prof-tab" data-ptab="reposts" title="إعادة النشر" aria-label="إعادة النشر">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+          <button class="tk-prof-tab" data-ptab="saved" title="المحفوظات" aria-label="المحفوظات">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button class="tk-prof-tab" data-ptab="likes" title="الإعجابات" aria-label="الإعجابات">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </button>
+        </div>
+        <div id="tk-prof-tab-content"></div>
       </div>`;
-    $("#prof-avatar-wrap").onclick = () => $("#prof-avatar-file").click();
-    $("#prof-avatar-file").onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      try {
-        toast("جارٍ حفظ الصورة...");
-        const dataUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(new Error("تعذّر قراءة الصورة"));
-          reader.onload = () => {
-            const img = new Image();
-            img.onerror = () => reject(new Error("ملف الصورة غير صالح"));
-            img.onload = () => {
-              const size = 220;
-              const canvas = document.createElement("canvas");
-              canvas.width = size;
-              canvas.height = size;
-              const ctx = canvas.getContext("2d");
-              const s = Math.min(img.width, img.height);
-              ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
-              resolve(canvas.toDataURL("image/jpeg", 0.78));
+
+    const bindAvatarUpload = (wrapId, fileId) => {
+      const wrap = $(wrapId);
+      const fi = $(fileId);
+      if (!wrap || !fi) return;
+      wrap.onclick = () => fi.click();
+      fi.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          toast("جارٍ حفظ الصورة...");
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error("تعذّر قراءة الصورة"));
+            reader.onload = () => {
+              const img = new Image();
+              img.onerror = () => reject(new Error("ملف الصورة غير صالح"));
+              img.onload = () => {
+                const size = 220;
+                const canvas = document.createElement("canvas");
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext("2d");
+                const s = Math.min(img.width, img.height);
+                ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+                resolve(canvas.toDataURL("image/jpeg", 0.78));
+              };
+              img.src = reader.result;
             };
-            img.src = reader.result;
-          };
-          reader.readAsDataURL(file);
+            reader.readAsDataURL(file);
+          });
+          try {
+            localStorage.setItem("tikk_avatar_data", dataUrl);
+            localStorage.setItem(_savedAvKey, dataUrl);
+          } catch (_) {}
+          state.user.avatar_url = dataUrl;
+          renderProfile();
+          try {
+            const res = await API.updateMe({ avatar_url: dataUrl });
+            if (res && res.user) state.user = res.user;
+          } catch (_) {}
+          toast("تم حفظ صورتك الشخصية نهائياً ✓");
+        } catch (err) { toast(err.message || "حدث خطأ أثناء حفظ الصورة"); }
+      };
+    };
+    bindAvatarUpload("#prof-avatar-wrap", "#prof-avatar-file");
+
+    // Profile tab switcher
+    const openProfilePostModal = (post) => {
+      const mUrl = post.media_url ? (post.media_url.startsWith("http") ? post.media_url : TikkAPI.apiUrl(post.media_url)) : "";
+      const isVid = post.media_type === "video";
+      const isMine = state.user && state.user.id === post.user_id;
+      const locked = post.privacy === "private";
+      const mediaHtml = isVid
+        ? (mUrl.includes("youtube.com/embed")
+            ? `<iframe src="${mUrl}" style="width:100%;aspect-ratio:9/16;max-height:58vh;border:0;border-radius:10px;background:#000;" allow="autoplay; encrypted-media" allowfullscreen></iframe>`
+            : `<video src="${mUrl}" controls autoplay playsinline style="width:100%;max-height:58vh;border-radius:10px;background:#000;object-fit:contain;"></video>`)
+        : `<img src="${mUrl}" style="width:100%;max-height:58vh;border-radius:10px;object-fit:contain;background:#000;" />`;
+      openSheet(post.caption ? post.caption.slice(0, 42) : "معاينة الفيديو", `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${mediaHtml}
+          <div style="font-size:13px;opacity:0.85;">${post.caption || ""}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${isMine ? `<button class="btn-secondary" id="pm-toggle-lock" style="flex:1;">${locked ? "🔓 جعل الفيديو عاماً" : "🔒 قفل الفيديو (لي فقط)"}</button>` : ""}
+            <button class="btn-secondary" id="pm-toggle-repost" style="flex:1;">${post.reposted ? "إلغاء إعادة النشر" : "↻ إعادة النشر"}</button>
+          </div>
+        </div>
+      `);
+      const lockBtn = $("#pm-toggle-lock");
+      if (lockBtn) {
+        lockBtn.onclick = async () => {
+          try {
+            const nextPriv = locked ? "public" : "private";
+            await API.setPostPrivacy(post.id, nextPriv);
+            toast(nextPriv === "private" ? "تم قفل الفيديو (تراه وحدك) 🔒" : "تم فتح الفيديو للعامة 🔓");
+            closeSheet();
+            loadProfileTab(activeTab);
+          } catch (_) {
+            toast("تعذّر تحديث خصوصية الفيديو");
+          }
+        };
+      }
+      const repBtn = $("#pm-toggle-repost");
+      if (repBtn) {
+        repBtn.onclick = async () => {
+          try {
+            const r = await API.repostPost(post.id);
+            toast(r.reposted ? "تمت إعادة النشر ✓" : "تم إلغاء إعادة النشر");
+            closeSheet();
+            loadProfileTab(activeTab);
+          } catch (_) {
+            toast("تعذّر إعادة النشر");
+          }
+        };
+      }
+    };
+
+    let activeTab = "posts";
+    const loadProfileTab = async (tab) => {
+      activeTab = tab;
+      const c = $("#tk-prof-tab-content");
+      if (!c) return;
+      c.innerHTML = `<div class="tk-prof-empty-box"><p>جارٍ التحميل...</p></div>`;
+      let items = [];
+      try {
+        const res = await API.myCollection(tab);
+        items = Array.isArray(res.items) ? res.items : [];
+      } catch (err) {
+        c.innerHTML = `<div class="tk-prof-empty-box"><p>تحديث السيرفر مطلوب لتفعيل هذه القائمة. اضغط Deploy على Render.</p></div>`;
+        return;
+      }
+
+      let topBar = "";
+      if (tab === "likes") {
+        const likesLocked = !!state.user?.likes_private;
+        topBar = `
+          <div class="tk-likes-privacy-bar">
+            <span>${likesLocked ? "إعجاباتك مقفولة (تظهر لك وحدك)" : "إعجاباتك ظاهرة للآخرين"}</span>
+            <button class="tk-likes-lock-toggle ${likesLocked ? "is-locked" : ""}" id="btn-toggle-likes-lock">${likesLocked ? "مقفول" : "قفل الإعجابات"}</button>
+          </div>`;
+      }
+
+      if (!items.length) {
+        const emptyMsgs = {
+          posts: { text: "شارك فيديو ممتع قمت بتسجيله مؤخراً", btn: true },
+          private: { text: "فيديوهاتك المقفولة تظهر هنا لك وحدك" },
+          reposts: { text: "الفيديوهات التي تعيد نشرها من الآخرين تظهر هنا" },
+          saved: { text: "الفيديوهات التي تحفظها تظهر هنا" },
+          likes: { text: "الفيديوهات التي أعجبتك ستظهر هنا" },
+        };
+        const em = emptyMsgs[tab] || emptyMsgs.posts;
+        c.innerHTML = topBar + `
+          <div class="tk-prof-empty-box">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.45"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-5 4 4 3-3 6 6"/></svg>
+            <p>${em.text}</p>
+            ${em.btn ? `<button class="tk-upload-pill" id="btn-prof-upload">تحميل</button>` : ""}
+          </div>`;
+        const ub = $("#btn-prof-upload");
+        if (ub) ub.onclick = () => switchView("create");
+      } else {
+        const tiles = items.map((p, i) => {
+          const thumb = p.thumbnail_url || (p.media_type === "image" ? p.media_url : "");
+          const tUrl = thumb ? (thumb.startsWith("http") ? thumb : TikkAPI.apiUrl(thumb)) : "";
+          const mUrl = p.media_url ? (p.media_url.startsWith("http") ? p.media_url : TikkAPI.apiUrl(p.media_url)) : "";
+          const isMine = state.user && state.user.id === p.user_id;
+          const locked = p.privacy === "private";
+          const mediaTag = tUrl
+            ? `<img src="${tUrl}" loading="lazy" alt="" />`
+            : `<video src="${mUrl}" muted preload="metadata" playsinline></video>`;
+          const lockCtrl = (isMine && (tab === "posts" || tab === "private"))
+            ? `<button class="tk-prof-lock-btn ${locked ? "is-locked" : ""}" data-lock-idx="${i}" title="${locked ? "فتح الفيديو" : "قفل الفيديو"}">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="${locked ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.5-2"}"/></svg>
+              </button>`
+            : "";
+          return `<div class="tk-prof-tile" data-tile-idx="${i}">${mediaTag}${lockCtrl}<span class="tk-prof-tile-meta">▶ ${formatCount(p.views_count || 0)}</span></div>`;
+        }).join("");
+        c.innerHTML = topBar + `<div class="tk-prof-grid">${tiles}</div>`;
+        c.querySelectorAll(".tk-prof-tile").forEach((el) => {
+          el.onclick = () => openProfilePostModal(items[Number(el.dataset.tileIdx)]);
         });
+        c.querySelectorAll("[data-lock-idx]").forEach((btn) => {
+          btn.onclick = async (ev) => {
+            ev.stopPropagation();
+            const post = items[Number(btn.dataset.lockIdx)];
+            const nextPriv = post.privacy === "private" ? "public" : "private";
+            try {
+              await API.setPostPrivacy(post.id, nextPriv);
+              toast(nextPriv === "private" ? "تم قفل الفيديو 🔒" : "تم فتح الفيديو 🔓");
+              loadProfileTab(tab);
+            } catch (_) {
+              toast("تعذّر تحديث خصوصية الفيديو");
+            }
+          };
+        });
+      }
+
+      const lBtn = $("#btn-toggle-likes-lock");
+      if (lBtn) {
+        lBtn.onclick = async () => {
+          try {
+            const nextVal = !state.user?.likes_private;
+            const res = await API.updateMe({ likes_private: nextVal });
+            if (res.user) state.user = res.user;
+            toast(nextVal ? "تم قفل إعجاباتك (لك وحدك) 🔒" : "إعجاباتك أصبحت ظاهرة للآخرين");
+            loadProfileTab("likes");
+          } catch (_) {
+            toast("تعذّر تحديث خصوصية الإعجابات");
+          }
+        };
+      }
+    };
+
+    mainBox.querySelectorAll("[data-ptab]").forEach((tb) => {
+      tb.onclick = () => {
+        mainBox.querySelectorAll("[data-ptab]").forEach((x) => x.classList.remove("active"));
+        tb.classList.add("active");
+        loadProfileTab(tb.dataset.ptab);
+      };
+    });
+    loadProfileTab("posts");
+
+    // Pencil Edit Profile Sheet (holds ALL edit controls neatly!)
+    $("#btn-edit-profile-sheet").onclick = () => {
+      openSheet("تعديل الملف الشخصي", `
+        <div class="card" style="gap:10px;background:transparent;border:none;padding:0;box-shadow:none;">
+          <label class="muted" style="font-size:12px;">الاسم الظاهر (Display Name)</label>
+          <input id="prof-display-name" value="${(u.display_name || "").replace(/"/g, "&quot;")}" placeholder="اكتب اسمك الجديد..." />
+          <label class="muted" style="font-size:12px;">النبذة (Bio)</label>
+          <textarea id="prof-bio" placeholder="اكتب نبذة عنك...">${u.bio || ""}</textarea>
+          <label class="row muted"><input type="checkbox" id="prof-private" style="width:auto;" ${u.is_private ? "checked" : ""}/> ${t("privateAccount")}</label>
+          <button class="btn" id="btn-save-prof">حفظ تعديلات الملف الشخصي</button>
+          <button class="btn-secondary" id="btn-logout-sheet">${t("logout")}</button>
+          <button class="btn-danger" id="btn-delete-acc">${t("deleteAccount")}</button>
+        </div>
+      `);
+      $("#btn-save-prof").onclick = async () => {
         try {
-          localStorage.setItem("tikk_avatar_data", dataUrl);
-          localStorage.setItem(_savedAvKey, dataUrl);
-        } catch (_) {}
-        state.user.avatar_url = dataUrl;
-        renderProfile();
-        try {
-          const res = await API.updateMe({ avatar_url: dataUrl });
+          const res = await API.updateMe({
+            display_name: $("#prof-display-name").value.trim() || state.user.display_name,
+            bio: $("#prof-bio").value,
+            is_private: $("#prof-private").checked,
+          });
           if (res && res.user) state.user = res.user;
-        } catch (_) {}
-        toast("تم حفظ صورتك الشخصية نهائياً ✓");
-      } catch (err) { toast(err.message || "حدث خطأ أثناء حفظ الصورة"); }
-    };
-    $("#btn-logout").onclick = () => {
-      API.setToken("");
-      state.user = null;
-      renderProfile();
-    };
-    $("#btn-save-prof").onclick = async () => {
-      const res = await API.updateMe({ display_name: $("#prof-display-name").value.trim() || state.user.display_name, bio: $("#prof-bio").value, is_private: $("#prof-private").checked });
-      state.user = res.user;
-      toast("تم حفظ الاسم والملف الشخصي ✓");
-      renderProfile();
-    };
-    $("#btn-delete-acc").onclick = async () => {
-      if (!confirm(t("deleteConfirm"))) return;
-      await API.deleteMe();
-      API.setToken("");
-      state.user = null;
-      toast("Account deleted");
-      renderProfile();
+          toast("تم حفظ التعديلات ✓");
+          closeSheet();
+          renderProfile();
+        } catch (err) { toast(err.message || "تعذّر الحفظ"); }
+      };
+      $("#btn-logout-sheet").onclick = () => {
+        API.setToken("");
+        state.user = null;
+        closeSheet();
+        renderProfile();
+      };
+      $("#btn-delete-acc").onclick = async () => {
+        if (!confirm("تأكيد حذف الحساب؟")) return;
+        await API.deleteMe();
+        API.setToken("");
+        state.user = null;
+        closeSheet();
+        renderProfile();
+        toast("تم حذف الحساب");
+      };
     };
   }
 
@@ -1152,7 +1356,7 @@
         loadFeed();
       })
     );
-    $("#btn-top-live").onclick = () => switchView("live");
+    $("#btn-top-live") && ($("#btn-top-live").onclick = () => switchView("live"));
     $("#btn-explore-search").onclick = loadExplore;
     $("#filter-country").onchange = loadExplore;
     $("#filter-lang").onchange = loadExplore;
@@ -1249,7 +1453,7 @@
         </div>
         <div class="tk-share-divider"></div>
         <div class="tk-share-row">
-          <button class="tk-circle-item" id="sh-repost"><span class="tk-circle-icon" style="background:#ffb800;">↻</span><span>إعادة النشر</span></button>
+          <button class="tk-circle-item" id="sh-repost"><span class="tk-circle-icon" style="background:${post.reposted ? "#161823" : "#ffb800"};">↻</span><span>${post.reposted ? "إلغاء النشر" : "إعادة النشر"}</span></button>
           <button class="tk-circle-item" id="sh-wa"><span class="tk-circle-icon" style="background:#25D366;">✆</span><span>WhatsApp</span></button>
           <button class="tk-circle-item" id="sh-tg"><span class="tk-circle-icon" style="background:#26A5E4;">✈</span><span>Telegram</span></button>
           <button class="tk-circle-item" id="sh-snap"><span class="tk-circle-icon" style="background:#FFFC00;color:#161823;">👻</span><span>Snapchat</span></button>
@@ -1278,7 +1482,18 @@
     body.querySelectorAll("[data-send-friend]").forEach((b) => {
       b.onclick = () => { toast(`تم الإرسال إلى ${b.dataset.sendFriend} ✓`); closeSheet(); };
     });
-    body.querySelector("#sh-repost").onclick = () => { toast("تمت إعادة نشر الفيديو في حسابك ✓"); closeSheet(); };
+    body.querySelector("#sh-repost").onclick = async () => {
+      if (!state.user) { toast("سجّل دخولك أولاً لإعادة النشر"); closeSheet(); return; }
+      try {
+        const res = await API.repostPost(post.id);
+        post.reposted = !!res.reposted;
+        post.reposts_count = res.reposts_count;
+        toast(post.reposted ? "تمت إعادة النشر في ملفك ✓" : "تم إلغاء إعادة النشر");
+      } catch (err) {
+        toast("تعذّر إعادة النشر الآن");
+      }
+      closeSheet();
+    };
     body.querySelector("#sh-wa").onclick = () => { window.open(`https://wa.me/?text=${shareText}`, "_blank"); closeSheet(); };
     body.querySelector("#sh-tg").onclick = () => { window.open(`https://t.me/share/url?url=${shareUrlEnc}&text=${encodeURIComponent(post.caption || "تكك 2")}`, "_blank"); closeSheet(); };
     body.querySelector("#sh-snap").onclick = async () => {
@@ -1491,6 +1706,17 @@
     });
 
     $("#tk-open-gallery")?.addEventListener("click", () => fileIn?.click());
+    const tkGalBtn = $("#tk-cam-gallery-btn");
+    const tkGalIn = $("#tk-gallery-input");
+    if (tkGalBtn && tkGalIn) {
+      tkGalBtn.onclick = () => tkGalIn.click();
+      tkGalIn.onchange = () => {
+        const f = tkGalIn.files?.[0];
+        if (!f) return;
+        openPublishSheet(f, f.name, (f.type || "").startsWith("image") ? "image" : "video");
+        tkGalIn.value = "";
+      };
+    }
 
     function openPublishSheet(blob, fileName, mediaType) {
       openSheet("نشر المحتوى على تكك 2", `
@@ -1516,25 +1742,48 @@
       `);
       $("#btn-do-publish").onclick = async () => {
         if (!state.user) return toast(t("loginRequired"));
-        const fd = new FormData();
-        fd.append("file", blob, fileName);
-        fd.append("caption", $("#pub-cap").value.trim() || "مقطع جديد على تكك 2");
-        fd.append("hashtags", $("#pub-tags").value.trim() || "#تكك2");
-        const [mt, ml] = ($("#create-music").value || "Original Audio|Original").split("|");
-        fd.append("music_title", mt);
-        fd.append("music_license", ml || "Original");
-        fd.append("privacy", $("#pub-priv").value);
-        fd.append("category", $("#pub-cat").value);
-        fd.append("media_type", mediaType);
+        const captionVal = $("#pub-cap").value.trim() || "مقطع جديد على تكك 2";
+        const tagsVal = $("#pub-tags").value.trim() || "#تكك2";
+        const musicEl = $("#create-music");
+        const [mt, ml] = ((musicEl && musicEl.value) || "Original Audio|Original").split("|");
+        const privacyVal = $("#pub-priv").value;
+        const catVal = $("#pub-cat").value;
         try {
-          toast("جاري النشر...");
-          await API.createPost(fd);
+          toast("جاري رفع الملف...");
+          const dataBase64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("تعذّر قراءة الملف من الهاتف"));
+            reader.readAsDataURL(blob);
+          });
+          const up = await API.upload(fileName || (mediaType === "image" ? "photo.jpg" : "video.mp4"), dataBase64);
+          if (!up || !up.url) throw new Error("فشل رفع الملف للسيرفر");
+          toast("جاري الفحص والنشر...");
+          await API.createPost({
+            media_url: up.url,
+            media_type: mediaType,
+            caption: captionVal,
+            hashtags: tagsVal,
+            music_title: mt,
+            music_license: ml || "Original",
+            privacy: privacyVal,
+            category: catVal,
+          });
           toast("تم النشر بنجاح! 🎉");
           closeSheet();
-          window.TikkCamera.stop();
+          window.TikkCamera?.stop?.();
           switchView("home");
+          loadFeed?.(true);
         } catch (err) {
-          toast(err.message || "فشل النشر");
+          if (err && err.payload && err.payload.code === "ACCOUNT_BANNED") {
+            alert(err.message || "تم حظر حسابك فوراً لمخالفة سياسة الأمان.");
+            API.setToken("");
+            state.user = null;
+            closeSheet();
+            renderProfile();
+            return;
+          }
+          toast((err && err.message) || "فشل النشر");
         }
       };
     }
@@ -1683,6 +1932,92 @@
       }
     });
   }
+
+
+  // ---- v10.3 Clean Topbar: Working Fullscreen & Live Video Search ----
+  (function initCleanTopbar() {
+    const exitBtn = document.createElement("button");
+    exitBtn.className = "tk-fs-exit-fab";
+    exitBtn.textContent = "✕ خروج من ملء الشاشة";
+    exitBtn.onclick = async () => {
+      document.body.classList.remove("tk-pure-fullscreen");
+      try { if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen(); } catch (_) {}
+    };
+    document.body.appendChild(exitBtn);
+
+    const fsBtn = $("#btn-top-fullscreen");
+    if (fsBtn) {
+      fsBtn.onclick = async () => {
+        const entering = !document.body.classList.contains("tk-pure-fullscreen");
+        document.body.classList.toggle("tk-pure-fullscreen", entering);
+        try {
+          if (entering && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+          } else if (!entering && document.fullscreenElement && document.exitFullscreen) {
+            await document.exitFullscreen();
+          }
+        } catch (_) {}
+        toast(entering ? "وضع ملء الشاشة" : "تم الخروج من ملء الشاشة");
+      };
+    }
+
+    const searchBtn = $("#btn-top-search");
+    if (searchBtn) {
+      searchBtn.onclick = () => {
+        openSheet("بحث الفيديوهات", `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;gap:8px;">
+              <input id="tk-home-search-input" placeholder="ابحث عن فيديو، هاشتاغ، أو موضوع..." style="flex:1;padding:11px 14px;border-radius:999px;border:1px solid #d5d7de;font-size:14px;background:#f5f5f7;color:#161823;" />
+              <button class="btn" id="tk-home-search-go" style="padding:0 18px;border-radius:999px;">بحث</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${["nature", "city", "cars", "travel", "music", "sports"].map((tag) => `<button class="tk-speed-pill" data-q="${tag}">#${tag}</button>`).join("")}
+            </div>
+            <div id="tk-home-search-results" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:46vh;overflow-y:auto;"></div>
+          </div>
+        `);
+        const inp = $("#tk-home-search-input");
+        const box = $("#tk-home-search-results");
+        const runSearch = async (q) => {
+          const query = (q || "").trim();
+          box.innerHTML = `<div class="muted" style="grid-column:span 2;text-align:center;padding:16px;">جارٍ البحث...</div>`;
+          try {
+            const res = await API.feed({ q: query, limit: 20 });
+            const items = (res && res.items) || [];
+            if (!items.length) {
+              box.innerHTML = `<div class="muted" style="grid-column:span 2;text-align:center;padding:16px;">لا توجد نتائج لـ "${query}"</div>`;
+              return;
+            }
+            box.innerHTML = items.map((it) => `
+              <div data-jump-post="${it.id}" style="position:relative;border-radius:10px;overflow:hidden;background:#111;aspect-ratio:9/13;cursor:pointer;">
+                ${it.thumbnail_url ? `<img src="${it.thumbnail_url}" style="width:100%;height:100%;object-fit:cover;" />` : it.media_type === "image" ? `<img src="${it.media_url}" style="width:100%;height:100%;object-fit:cover;" />` : `<video src="${it.media_url}" muted preload="metadata" style="width:100%;height:100%;object-fit:cover;"></video>`}
+                <div style="position:absolute;inset:auto 0 0 0;padding:6px;background:linear-gradient(to top,rgba(0,0,0,0.85),transparent);color:#fff;font-size:11px;line-height:1.3;">${(it.caption || "").slice(0, 42)}</div>
+              </div>
+            `).join("");
+            box.querySelectorAll("[data-jump-post]").forEach((el) => {
+              el.onclick = () => {
+                closeSheet();
+                const target = document.querySelector(`.video-card[data-post-id="${el.dataset.jumpPost}"]`);
+                if (target) {
+                  target.scrollIntoView({ behavior: "smooth" });
+                } else {
+                  loadFeed({ q: query });
+                }
+              };
+            });
+          } catch (err) {
+            box.innerHTML = `<div class="muted" style="grid-column:span 2;text-align:center;padding:16px;">تعذّر البحث حالياً</div>`;
+          }
+        };
+        $("#tk-home-search-go").onclick = () => runSearch(inp.value);
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(inp.value); });
+        $("#sheet-body").querySelectorAll("[data-q]").forEach((b) => {
+          b.onclick = () => { inp.value = b.dataset.q; runSearch(b.dataset.q); };
+        });
+        setTimeout(() => inp.focus(), 120);
+      };
+    }
+  })();
 
   boot();
 

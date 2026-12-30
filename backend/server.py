@@ -84,6 +84,10 @@ def _serialize_user(conn, row, viewer_id: Optional[str] = None) -> dict:
     followers = conn.execute("SELECT COUNT(*) AS c FROM follows WHERE following_id=?", (uid,)).fetchone()["c"]
     following = conn.execute("SELECT COUNT(*) AS c FROM follows WHERE follower_id=?", (uid,)).fetchone()["c"]
     posts_count = conn.execute("SELECT COUNT(*) AS c FROM posts WHERE user_id=? AND status='active'", (uid,)).fetchone()["c"]
+    likes_received = conn.execute(
+        "SELECT COUNT(*) AS c FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id=? AND p.status='active'",
+        (uid,),
+    ).fetchone()["c"]
     is_following = False
     is_blocked = False
     if viewer_id and viewer_id != uid:
@@ -102,6 +106,8 @@ def _serialize_user(conn, row, viewer_id: Optional[str] = None) -> dict:
         "country": row["country"],
         "language": row["language"],
         "is_private": bool(row["is_private"]),
+        "likes_private": bool(row["likes_private"]) if "likes_private" in row.keys() else False,
+        "likes_received_count": likes_received,
         "allow_friends_only_default": bool(row["allow_friends_only_default"]),
         "auth_provider": row["auth_provider"],
         "role": row["role"],
@@ -120,12 +126,15 @@ def _serialize_post(conn, row, viewer_id: Optional[str] = None) -> dict:
     pid = row["id"]
     likes_count = conn.execute("SELECT COUNT(*) AS c FROM likes WHERE post_id=?", (pid,)).fetchone()["c"]
     comments_count = conn.execute("SELECT COUNT(*) AS c FROM comments WHERE post_id=?", (pid,)).fetchone()["c"]
+    reposts_count = conn.execute("SELECT COUNT(*) AS c FROM reposts WHERE post_id=?", (pid,)).fetchone()["c"]
     liked = False
     bookmarked = False
+    reposted = False
     is_following_author = False
     if viewer_id:
         liked = bool(conn.execute("SELECT 1 FROM likes WHERE user_id=? AND post_id=?", (viewer_id, pid)).fetchone())
         bookmarked = bool(conn.execute("SELECT 1 FROM bookmarks WHERE user_id=? AND post_id=?", (viewer_id, pid)).fetchone())
+        reposted = bool(conn.execute("SELECT 1 FROM reposts WHERE user_id=? AND post_id=?", (viewer_id, pid)).fetchone())
         if viewer_id != row["user_id"]:
             is_following_author = bool(
                 conn.execute("SELECT 1 FROM follows WHERE follower_id=? AND following_id=?", (viewer_id, row["user_id"])).fetchone()
@@ -159,6 +168,8 @@ def _serialize_post(conn, row, viewer_id: Optional[str] = None) -> dict:
         "comments_count": comments_count,
         "liked": liked,
         "bookmarked": bookmarked,
+        "reposted": reposted,
+        "reposts_count": reposts_count,
         "source_type": row["source_type"],
         "source_name": row["source_name"],
         "source_url": row["source_url"],
@@ -407,6 +418,48 @@ class TikkHandler(BaseHTTPRequestHandler):
                         ]
                     }
                 )
+
+        # Logged-in user's 5 TikTok profile collection tabs
+        if path == "/api/me/collection":
+            user = self._require_auth()
+            if not user:
+                return
+            tab = ((qs.get("tab") or ["posts"])[0] or "posts").strip().lower()
+            uid = user["id"]
+            with db_tx() as conn:
+                base_sel = """
+                    SELECT p.*, u.username AS author_username, u.display_name AS author_display_name,
+                           u.avatar_url AS author_avatar_url, u.is_verified AS author_is_verified,
+                           u.is_private AS author_is_private
+                    FROM posts p JOIN users u ON u.id = p.user_id
+                """
+                if tab == "private":
+                    rows = conn.execute(
+                        base_sel + " WHERE p.user_id = ? AND p.status = 'active' AND p.privacy = 'private' ORDER BY p.created_at DESC LIMIT 90",
+                        (uid,),
+                    ).fetchall()
+                elif tab == "reposts":
+                    rows = conn.execute(
+                        base_sel + " JOIN reposts r ON r.post_id = p.id WHERE r.user_id = ? AND p.status = 'active' ORDER BY r.created_at DESC LIMIT 90",
+                        (uid,),
+                    ).fetchall()
+                elif tab == "saved":
+                    rows = conn.execute(
+                        base_sel + " JOIN bookmarks b ON b.post_id = p.id WHERE b.user_id = ? AND p.status = 'active' ORDER BY b.created_at DESC LIMIT 90",
+                        (uid,),
+                    ).fetchall()
+                elif tab == "likes":
+                    rows = conn.execute(
+                        base_sel + " JOIN likes l ON l.post_id = p.id WHERE l.user_id = ? AND p.status = 'active' ORDER BY l.created_at DESC LIMIT 90",
+                        (uid,),
+                    ).fetchall()
+                else:
+                    tab = "posts"
+                    rows = conn.execute(
+                        base_sel + " WHERE p.user_id = ? AND p.status = 'active' AND p.privacy != 'private' ORDER BY p.created_at DESC LIMIT 90",
+                        (uid,),
+                    ).fetchall()
+                return self._send_json({"tab": tab, "items": [_serialize_post(conn, r, uid) for r in rows]})
 
         # User profile by username
         m = re.match(r"^/api/users/([^/]+)$", path)
@@ -881,18 +934,26 @@ class TikkHandler(BaseHTTPRequestHandler):
                 hashtags = ",".join(str(h).strip() for h in hashtags_raw if str(h).strip())
             else:
                 hashtags = ",".join(h.strip() for h in str(hashtags_raw).split(",") if h.strip())
-            # v7 Automated AI Safety & Child Protection screening
-            mod_res = screen_content(f"{caption_txt} {hashtags}")
+            # v10.7 Automated AI Safety screening + Immediate Account Ban for explicit/illegal/crime content
+            mod_res = screen_content(f"{caption_txt} {hashtags} {media_url}")
             if mod_res["action"] == "block":
+                should_ban = mod_res["severity"] in ("critical", "high") and user.get("role") != "owner"
                 with db_tx() as conn:
-                    _log_mod(conn, "system", "auto_ai", mod_res["engine"], "auto_block", "post", pid, mod_res["category"], mod_res["severity"], mod_res["reason"])
+                    _log_mod(conn, "system", "auto_ai", mod_res["engine"], "auto_ban_user" if should_ban else "auto_block", "post", pid, mod_res["category"], mod_res["severity"], mod_res["reason"])
+                    if should_ban:
+                        conn.execute("UPDATE users SET is_banned=1, updated_at=? WHERE id=?", (now_ts(), user["id"]))
                 return self._send_json({
-                    "error": "تم رفض المنشور تلقائياً لمخالفته سياسة الأمان وحماية الأطفال في تكك 2",
-                    "code": "POLICY_VIOLATION",
+                    "error": (
+                        "تم رفض الفيديو وحظر حسابك فوراً لمخالفة سياسة الأمان (محتوى إباحي أو غير قانوني أو جرائم)."
+                        if should_ban
+                        else "تم رفض المنشور تلقائياً لمخالفته سياسة الأمان في تكك 2"
+                    ),
+                    "code": "ACCOUNT_BANNED" if should_ban else "POLICY_VIOLATION",
+                    "banned": should_ban,
                     "category": mod_res["category"],
                     "severity": mod_res["severity"],
                     "engine": mod_res["engine"],
-                }, 400)
+                }, 403 if should_ban else 400)
             with db_tx() as conn:
                 if mod_res["action"] == "flag":
                     _log_mod(conn, "system", "auto_ai", mod_res["engine"], "auto_flag", "post", pid, mod_res["category"], mod_res["severity"], mod_res["reason"])
@@ -979,6 +1040,29 @@ class TikkHandler(BaseHTTPRequestHandler):
                     return self._send_json({"bookmarked": False})
                 conn.execute("INSERT INTO bookmarks (user_id, post_id, created_at) VALUES (?, ?, ?)", (user["id"], pid, now_ts()))
                 return self._send_json({"bookmarked": True})
+
+        # Toggle Repost
+        m = re.match(r"^/api/posts/([^/]+)/repost$", path)
+        if m:
+            user = self._require_auth()
+            if not user:
+                return
+            pid = m.group(1)
+            with db_tx() as conn:
+                post = conn.execute("SELECT user_id FROM posts WHERE id=?", (pid,)).fetchone()
+                if not post:
+                    return self._send_json({"error": "Post not found"}, 404)
+                exists = conn.execute("SELECT 1 FROM reposts WHERE user_id=? AND post_id=?", (user["id"], pid)).fetchone()
+                if exists:
+                    conn.execute("DELETE FROM reposts WHERE user_id=? AND post_id=?", (user["id"], pid))
+                    reposted = False
+                else:
+                    conn.execute("INSERT INTO reposts (user_id, post_id, created_at) VALUES (?, ?, ?)", (user["id"], pid, now_ts()))
+                    reposted = True
+                    if post["user_id"] != user["id"]:
+                        _create_notification(conn, post["user_id"], user["id"], "repost", f"@{user['username']} أعاد نشر فيديوك", "post", pid)
+                cnt = conn.execute("SELECT COUNT(*) AS c FROM reposts WHERE post_id=?", (pid,)).fetchone()["c"]
+                return self._send_json({"reposted": reposted, "reposts_count": cnt})
 
         # Add Comment
         m = re.match(r"^/api/posts/([^/]+)/comments$", path)
@@ -1583,6 +1667,9 @@ class TikkHandler(BaseHTTPRequestHandler):
             if "is_private" in body:
                 fields.append("is_private=?")
                 params.append(1 if body["is_private"] else 0)
+            if "likes_private" in body:
+                fields.append("likes_private=?")
+                params.append(1 if body["likes_private"] else 0)
             if "allow_friends_only_default" in body:
                 fields.append("allow_friends_only_default=?")
                 params.append(1 if body["allow_friends_only_default"] else 0)
@@ -1595,6 +1682,36 @@ class TikkHandler(BaseHTTPRequestHandler):
                     row = conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
                     return self._send_json({"user": _serialize_user(conn, row, user["id"])})
             return self._send_json({"ok": True})
+        m = re.match(r"^/api/posts/([^/]+)/privacy$", parsed.path)
+        if m:
+            user = self._require_auth()
+            if not user:
+                return
+            pid = m.group(1)
+            try:
+                body = self._read_json()
+            except Exception:
+                return self._send_json({"error": "Invalid JSON"}, 400)
+            new_priv = str(body.get("privacy") or "").strip().lower()
+            if new_priv not in ("public", "friends", "private"):
+                return self._send_json({"error": "Invalid privacy"}, 400)
+            with db_tx() as conn:
+                post = conn.execute("SELECT user_id FROM posts WHERE id=?", (pid,)).fetchone()
+                if not post:
+                    return self._send_json({"error": "Post not found"}, 404)
+                if post["user_id"] != user["id"] and user.get("role") not in ("owner", "admin"):
+                    return self._send_json({"error": "Forbidden"}, 403)
+                conn.execute("UPDATE posts SET privacy=? WHERE id=?", (new_priv, pid))
+                row = conn.execute(
+                    """
+                    SELECT p.*, u.username AS author_username, u.display_name AS author_display_name,
+                           u.avatar_url AS author_avatar_url, u.is_verified AS author_is_verified,
+                           u.is_private AS author_is_private
+                    FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id=?
+                    """,
+                    (pid,),
+                ).fetchone()
+                return self._send_json({"post": _serialize_post(conn, row, user["id"])})
         return self._send_json({"error": "Not found"}, 404)
 
     def do_DELETE(self):

@@ -25,7 +25,18 @@ REPORT_CATEGORIES = {
     "child_safety": ("critical", "خطر على الأطفال (أولوية قصوى)"),
     "nudity_sexual": ("high", "عري أو محتوى جنسي صريح"),
     "violence": ("high", "عنف أو تهديد أو إيذاء نفس"),
+    "illegal_crime": ("critical", "محتوى غير قانوني أو جرائم أو مخدرات أو إرهاب"),
     "harassment": ("normal", "تحرش أو تنمر أو خطاب كراهية"),
+    "illegal_crime": (
+        "critical",
+        re.compile(
+            r"(buy\s*cocaine|sell\s*heroin|buy\s*meth|illegal\s*drugs|sell\s*weapons|buy\s*guns\s*illegally|"
+            r"terrorist\s*attack|isis\s*video|murder\s*video|how\s*to\s*murder|"
+            r"بيع\s*مخدرات|شراء\s*مخدرات|كوكايين|هيروين|كريستال\s*ميث|بيع\s*اسلحة|بيع\s*أسلحة|"
+            r"داعش|تنظيم\s*ارهابي|تنظيم\s*إرهابي|جريمة\s*قتل|تهديد\s*بالقتل|فيديو\s*ارهابي)",
+            re.IGNORECASE,
+        ),
+    ),
     "spam_scam": ("normal", "احتيال أو سبام أو روابط مشبوهة"),
     "impersonation": ("normal", "انتحال شخصية"),
     "other": ("normal", "مخالفة أخرى"),

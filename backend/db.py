@@ -104,6 +104,15 @@ CREATE TABLE IF NOT EXISTS bookmarks (
     FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS reposts (
+    user_id TEXT NOT NULL,
+    post_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY(user_id, post_id),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS comments (
     id TEXT PRIMARY KEY,
     post_id TEXT NOT NULL,
@@ -297,6 +306,9 @@ def init_db():
     with db_tx() as conn:
         conn.executescript(SCHEMA_SQL)
         # v7 safe migrations for existing DBs
+        users_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "likes_private" not in users_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN likes_private INTEGER DEFAULT 0")
         reports_cols = {r["name"] for r in conn.execute("PRAGMA table_info(reports)").fetchall()}
         if "category" not in reports_cols:
             conn.execute("ALTER TABLE reports ADD COLUMN category TEXT DEFAULT 'other'")

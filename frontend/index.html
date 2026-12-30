@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/styles.css?v=8" />
   <link rel="stylesheet" href="/css/tiktok-theme.css?v=8" />
   <link rel="stylesheet" href="/css/settings.css?v=8" />
-  <link rel="stylesheet" href="/css/tiktok-pro-v10.css?v=12" />
+  <link rel="stylesheet" href="/css/tiktok-pro-v10.css?v=17" />
   <link rel="icon" type="image/png" href="/assets/icon-192.png?v=10" />
   <link rel="apple-touch-icon" href="/assets/icon-512.png?v=10" />
 </head>
@@ -26,10 +26,17 @@
 
     <!-- HOME VIEW -->
     <section id="view-home" class="view active">
-      <div class="home-topbar">
-        <button class="live-pill-top" id="btn-top-live">● <span data-i18n="liveBadge">بث مباشر</span></button>
-        <button class="home-tab" data-feed-tab="following" data-i18n="following">أتابعهم</button>
-        <button class="home-tab active" data-feed-tab="foryou" data-i18n="forYou">لك</button>
+      <div class="home-topbar tk-clean-topbar">
+        <button class="tk-top-icon-btn" id="btn-top-fullscreen" title="ملء الشاشة" aria-label="ملء الشاشة">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+        <div class="tk-top-tabs">
+          <button class="home-tab active" data-feed-tab="foryou" data-i18n="forYou">لك</button>
+          <button class="home-tab" data-feed-tab="following" data-i18n="following">أتابعهم</button>
+        </div>
+        <button class="tk-top-icon-btn" id="btn-top-search" title="بحث الفيديوهات" aria-label="بحث الفيديوهات">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+        </button>
       </div>
       <div id="feed-scroller" class="feed-scroller"></div>
     </section>
@@ -92,7 +99,7 @@
     <!-- CREATE VIEW — Fullscreen TikTok Camera Studio (v10) -->
     <section id="view-create" class="view">
       <div class="tk-cam-stage">
-        <video id="create-video-preview" class="tk-cam-video" playsinline autoplay muted></video>
+        <video id="create-video-preview" class="tk-cam-video" playsinline autoplay muted disablePictureInPicture poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
         <div id="tk-cam-flash-overlay" class="tk-cam-screen-flash"></div>
         <div id="tk-cam-grid" class="tk-cam-grid"></div>
         <div id="tk-cam-countdown" class="tk-cam-countdown">3</div>
@@ -102,7 +109,7 @@
         <div class="tk-cam-topbar">
           <button class="tk-cam-close" id="tk-cam-close" title="إغلاق">✕</button>
           <button class="tk-cam-sound-pill" id="tk-cam-sound-btn">♪ <span id="tk-cam-sound-label">إضافة صوت</span></button>
-          <div style="width:38px;"></div>
+          <a href="/admin" target="_blank" class="tk-cam-admin-btn" title="لوحة الإدارة">الإدارة</a>
         </div>
 
         <!-- Left Working Tool Rail -->
@@ -117,6 +124,13 @@
 
         <!-- Bottom Controls -->
         <div class="tk-cam-bottom">
+          <div class="tk-cam-gallery-row">
+            <button type="button" class="tk-cam-gallery-btn" id="tk-cam-gallery-btn">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+              <span>الاستوديو (رفع فيديو أو صورة)</span>
+            </button>
+            <input type="file" id="tk-gallery-input" accept="video/*,image/*" style="display:none;" />
+          </div>
           <div class="tk-cam-durations" id="tk-dur-bar">
             <button class="tk-dur-btn" data-dur="text">نص</button>
             <button class="tk-dur-btn" data-dur="photo">صورة</button>
@@ -222,7 +236,7 @@
           <h2 class="page-title grow" data-i18n="profileTitle">الملف الشخصي</h2>
           <button class="theme-toggle-btn" id="btn-theme-toggle">🌙 أسود</button>
           <button class="btn-secondary" id="btn-open-settings" style="font-size:12px;">⚙️ الإعدادات</button>
-          <a href="/admin" target="_blank" class="btn-secondary" style="text-decoration:none;font-size:12px;" data-i18n="adminLink">لوحة الإدارة</a>
+          
         </div>
         <div id="profile-auth-box" class="card"></div>
         <div id="profile-main-box" style="display:none; flex-direction:column; gap:12px;"></div>
@@ -263,6 +277,6 @@
   <script src="/js/camera.js?v=8"></script>
   <script src="/js/live.js?v=8"></script>
   <script src="/js/settings.js?v=10?v=8"></script>
-  <script src="/js/app.js?v=12"></script>
+  <script src="/js/app.js?v=17"></script>
 </body>
 </html>
