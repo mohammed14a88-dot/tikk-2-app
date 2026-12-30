@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/styles.css?v=8" />
   <link rel="stylesheet" href="/css/tiktok-theme.css?v=8" />
   <link rel="stylesheet" href="/css/settings.css?v=8" />
-  <link rel="stylesheet" href="/css/tiktok-pro-v10.css?v=17" />
+  <link rel="stylesheet" href="/css/tiktok-pro-v10.css?v=21" />
   <link rel="icon" type="image/png" href="/assets/icon-192.png?v=10" />
   <link rel="apple-touch-icon" href="/assets/icon-512.png?v=10" />
 </head>
@@ -43,57 +43,16 @@
 
     <!-- EXPLORE VIEW -->
     <section id="view-explore" class="view">
-      <div class="page-pad">
-        <h2 class="page-title" data-i18n="exploreTitle">استكشاف العالم</h2>
-        <div class="row">
-          <input id="explore-q" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث عن فيديو، هاشتاغ أو مستخدم..." />
-          <button class="btn" id="btn-explore-search">🔍</button>
+      <div class="home-topbar tk-clean-topbar">
+        <div style="width:40px;"></div>
+        <div class="tk-top-tabs">
+          <span class="home-tab active" style="cursor:default;">الأصدقاء</span>
         </div>
-        <div class="grid-2">
-          <select id="filter-country">
-            <option value="" data-i18n="allCountries">كل الدول</option>
-            <option value="IQ">العراق (IQ)</option>
-            <option value="SA">السعودية (SA)</option>
-            <option value="EG">مصر (EG)</option>
-            <option value="AE">الإمارات (AE)</option>
-            <option value="US">USA (US)</option>
-            <option value="GB">UK (GB)</option>
-            <option value="TR">Türkiye (TR)</option>
-          </select>
-          <select id="filter-lang">
-            <option value="" data-i18n="allLanguages">كل اللغات</option>
-            <option value="ar">العربية الفصحى (ar)</option>
-            <option value="ar-IQ">العربية - العراقية (IQ)</option>
-            <option value="ar-EG">العربية - المصرية (EG)</option>
-            <option value="ar-KW">العربية - الكويتية (KW)</option>
-            <option value="ku">کوردی سۆرانی (ku)</option>
-            <option value="en">English (en)</option>
-            <option value="tr">Türkçe - التركية (tr)</option>
-            <option value="ko">한국어 - الكورية (ko)</option>
-            <option value="zh">中文 - الصينية (zh)</option>
-            <option value="ja">日本語 - اليابانية (ja)</option>
-            <option value="fa">فارسی - الفارسية (fa)</option>
-            <option value="hi">हिन्दी - الهندية (hi)</option>
-            <option value="fr">Français - الفرنسية (fr)</option>
-            <option value="es">Español - الإسبانية (es)</option>
-            <option value="de">Deutsch - الألمانية (de)</option>
-            <option value="ru">Русский - الروسية (ru)</option>
-          </select>
-        </div>
-        <div class="row-wrap">
-          <button class="chip active" data-sort="latest" data-i18n="sortLatest">الأحدث</button>
-          <button class="chip" data-sort="views" data-i18n="sortViews">الأكثر مشاهدة</button>
-          <button class="chip" data-cat="">الكل</button>
-          <button class="chip" data-cat="travel">Travel</button>
-          <button class="chip" data-cat="nature">Nature</button>
-          <button class="chip" data-cat="creative">Creative</button>
-          <button class="chip" data-cat="music">Music</button>
-        </div>
-        <div class="muted" style="font-weight:700;">⭐ المبدعون المميزون (Creators)</div>
-        <div id="featured-creators-strip" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;"></div>
-        <div id="explore-users" class="row-wrap"></div>
-        <div id="explore-grid" class="grid-3"></div>
+        <button class="tk-top-icon-btn" id="btn-friends-search" title="بحث الفيديوهات" aria-label="بحث الفيديوهات">
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
       </div>
+      <div id="friends-feed-scroller" class="tk-friends-scroller"></div>
     </section>
 
     <!-- CREATE VIEW — Fullscreen TikTok Camera Studio (v10) -->
@@ -240,14 +199,7 @@
         </div>
         <div id="profile-auth-box" class="card"></div>
         <div id="profile-main-box" style="display:none; flex-direction:column; gap:12px;"></div>
-        <div class="card">
-          <label class="muted" data-i18n="languageSetting">اللغة</label>
-          <select id="lang-switcher">
-            <option value="ar">العربية (RTL)</option>
-            <option value="en">English (LTR)</option>
-            <option value="ku">کوردی سۆرانی (RTL)</option>
-          </select>
-        </div>
+
       </div>
     </section>
 
@@ -264,19 +216,19 @@
 
     <!-- BOTTOM NAVIGATION -->
     <nav class="bottom-nav">
-      <button class="nav-btn active" data-nav="home"><span class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg></span><span data-i18n="navHome">الرئيسية</span></button>
-      <button class="nav-btn" data-nav="explore"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14c2.5 0 5 1.8 5 5"/></svg></span><span data-i18n="navExplore">استكشف</span></button>
+      <button class="nav-btn active" data-nav="home"><span class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg></span><span data-i18n="navHome">الصفحة الرئيسية</span></button>
+      <button class="nav-btn" data-nav="explore"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14c2.5 0 5 1.8 5 5"/></svg></span><span data-i18n="navExplore">الأصدقاء</span></button>
       <button class="nav-btn" data-nav="create"><span class="nav-create-pill">＋</span></button>
       <button class="nav-btn" data-nav="inbox"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span data-i18n="navInbox">صندوق الوارد</span></button>
       <button class="nav-btn" data-nav="profile"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg></span><span data-i18n="navProfile">الملف الشخصي</span></button>
     </nav>
   </div>
 
-  <script src="/js/i18n.js?v=8"></script>
-  <script src="/js/api.js?v=8"></script>
+  <script src="/js/i18n.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script src="/js/camera.js?v=8"></script>
   <script src="/js/live.js?v=8"></script>
   <script src="/js/settings.js?v=10?v=8"></script>
-  <script src="/js/app.js?v=17"></script>
+  <script src="/js/app.js?v=21"></script>
 </body>
 </html>

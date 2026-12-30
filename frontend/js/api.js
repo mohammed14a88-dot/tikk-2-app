@@ -50,6 +50,7 @@ window.TikkAPI = (() => {
     likePost: (id) => request(`/api/posts/${id}/like`, { method: "POST", body: "{}" }),
     bookmarkPost: (id) => request(`/api/posts/${id}/bookmark`, { method: "POST", body: "{}" }),
     repostPost: (id) => request(`/api/posts/${id}/repost`, { method: "POST", body: "{}" }),
+    deletePost: (id) => request(`/api/posts/${id}`, { method: "DELETE" }),
     setPostPrivacy: (id, privacy) => request(`/api/posts/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ privacy }) }),
     myCollection: (tab) => request(`/api/me/collection?tab=${encodeURIComponent(tab || "posts")}`),
     getComments: (id) => request(`/api/posts/${id}/comments`),

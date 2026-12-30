@@ -1101,3 +1101,203 @@ body[data-theme="dark"] .tk-prof-empty-box {
 .tk-cam-gallery-btn:active {
   transform: scale(0.97);
 }
+
+/* === v10.8 Clean Profile Video Tiles === */
+.tk-prof-tile video::-webkit-media-controls,
+.tk-prof-tile video::-webkit-media-controls-start-playback-button,
+.tk-prof-tile video::-webkit-media-controls-overlay-play-button,
+.tk-prof-tile video::-webkit-media-controls-enclosure {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* === v10.9 Fullscreen TikTok Profile Video Player === */
+.tk-fs-player {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+.tk-fs-media {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  border: 0;
+}
+.tk-fs-media.cover-fit {
+  object-fit: cover;
+}
+.tk-fs-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(env(safe-area-inset-top, 10px) + 10px) 14px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.58), transparent);
+  z-index: 960;
+}
+.tk-fs-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.tk-fs-rail {
+  position: fixed;
+  left: 12px;
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 64px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  z-index: 960;
+}
+.tk-fs-action {
+  background: transparent;
+  border: none;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  cursor: pointer;
+  padding: 0;
+}
+.tk-fs-action.active svg {
+  fill: #fe2c55;
+  stroke: #fe2c55;
+}
+.tk-fs-action.saved svg {
+  fill: #face15;
+  stroke: #face15;
+}
+.tk-fs-action.reposted svg {
+  stroke: #20d5ec;
+}
+.tk-fs-bottom {
+  position: fixed;
+  left: 68px;
+  right: 14px;
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 22px);
+  color: #fff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  z-index: 955;
+  pointer-events: none;
+}
+.tk-fs-author {
+  font-size: 15px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+.tk-fs-caption {
+  font-size: 13.5px;
+  line-height: 1.4;
+  max-height: 5.2em;
+  overflow: hidden;
+}
+.tk-fs-meta {
+  font-size: 12px;
+  opacity: 0.82;
+  margin-top: 4px;
+}
+.tk-fs-opt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tk-fs-opt-btn {
+  width: 100%;
+  text-align: right;
+  padding: 13px 12px;
+  border: none;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  background: transparent;
+  color: #161823;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+body[data-theme="dark"] .tk-fs-opt-btn {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.tk-fs-opt-btn.danger {
+  color: #fe2c55 !important;
+}
+
+/* === v11.1 Fullscreen TikTok Friends Feed === */
+#view-explore {
+  background: #000 !important;
+  color: #fff;
+}
+.tk-friends-scroller {
+  position: relative;
+  height: calc(100vh - 60px);
+  height: calc(100dvh - 60px);
+  overflow-y: scroll;
+  scroll-snap-type: y mandatory;
+  background: #000;
+}
+.tk-friends-card {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 60px);
+  height: calc(100dvh - 60px);
+  scroll-snap-align: start;
+  background: #000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tk-friends-card video,
+.tk-friends-card img,
+.tk-friends-card iframe {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+  background: #000;
+}
+.tk-friends-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  padding: 24px;
+  text-align: center;
+}
+.tk-friends-empty button {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #fff;
+  padding: 8px 22px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
