@@ -1309,3 +1309,12 @@ body[data-theme="dark"] .tk-fs-opt-btn {
   border-radius: 0 !important;
   box-shadow: none !important;
 }
+
+/* Generic options sheet must sit above the fullscreen player. */
+#sheet-backdrop.tk-over-player {
+  position: fixed !important; inset: 0 !important; z-index: 2000 !important;
+  align-items: flex-end;
+}
+#sheet-backdrop.tk-over-player .sheet {
+  width: 100%; max-height: 82%; overflow-y: auto;
+}
