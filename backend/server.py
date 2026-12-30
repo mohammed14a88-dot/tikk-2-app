@@ -3,6 +3,7 @@ import json
 import mimetypes
 import queue
 import re
+import secrets
 import threading
 import urllib.parse
 from http import HTTPStatus
@@ -10,8 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .auth import create_token, hash_password, verify_oauth_placeholder_note, verify_password, verify_token
-from .config import ALLOWED_MEDIA_EXTS, BASE_DIR, HOST, MAX_UPLOAD_BYTES, PORT, UPLOADS_DIR
+from .auth import create_token, hash_password, verify_google_credential, verify_oauth_placeholder_note, verify_password, verify_token
+from .config import ALLOWED_MEDIA_EXTS, BASE_DIR, GOOGLE_CLIENT_ID, HOST, MAX_UPLOAD_BYTES, PORT, UPLOADS_DIR
 from .db import db_tx, ensure_wallets_and_gifts, init_db, new_id, now_ts
 from .global_content import ensure_starter_content, sync_from_pexels, sync_from_pixabay
 from .moderation import PRIORITY_ORDER, REPORT_CATEGORIES, classify_report_priority, get_engine_status, screen_content
@@ -335,6 +336,9 @@ class TikkHandler(BaseHTTPRequestHandler):
                     "extensible": True,
                 }
             )
+
+        if path == "/api/config/auth":
+            return self._send_json({"google_client_id": GOOGLE_CLIENT_ID})
 
         # Current user profile
         if path == "/api/auth/me":
@@ -905,13 +909,41 @@ class TikkHandler(BaseHTTPRequestHandler):
                 token = create_token(row["id"], row["username"], row["role"])
                 return self._send_json({"token": token, "user": _serialize_user(conn, row, row["id"])})
 
-        # OAuth Status / Handshake (Google & Facebook)
-        if path in ("/api/auth/google", "/api/auth/facebook"):
-            provider = "google" if path.endswith("google") else "facebook"
-            note = verify_oauth_placeholder_note(provider)
-            if not note["configured"]:
-                return self._send_json(note, 501)
-            return self._send_json({"status": "ready_for_oauth_token_exchange", **note})
+        # Google Identity Services: verify the ID token on the server before creating a session.
+        if path == "/api/auth/google":
+            try:
+                claims = verify_google_credential((body.get("credential") or "").strip(), GOOGLE_CLIENT_ID)
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 401)
+            email = claims["email"].strip().lower()
+            display_name = (claims.get("name") or email.split("@", 1)[0]).strip()[:40]
+            base_username = re.sub(r"[^a-zA-Z0-9._]", "_", email.split("@", 1)[0]).strip("._")[:20] or "google_user"
+            with db_tx() as conn:
+                row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+                if row and row["is_banned"]:
+                    return self._send_json({"error": "Account is suspended"}, 403)
+                if not row:
+                    username = base_username
+                    suffix = 1
+                    while conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+                        username = f"{base_username[:19]}{suffix}"
+                        suffix += 1
+                    uid, ts = new_id("usr"), now_ts()
+                    conn.execute(
+                        """INSERT INTO users
+                        (id, username, email, password_hash, display_name, avatar_url, auth_provider, country, language, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 'google', 'IQ', 'ar', ?, ?)""",
+                        (uid, username, email, hash_password(secrets.token_urlsafe(32)), display_name,
+                         (claims.get("picture") or "")[:1000], ts, ts),
+                    )
+                    row = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+                token = create_token(row["id"], row["username"], row["role"])
+                return self._send_json({"token": token, "user": _serialize_user(conn, row, row["id"])})
+
+        # Facebook is not enabled until a Facebook App ID/Secret and its redirect URI are configured.
+        if path == "/api/auth/facebook":
+            note = verify_oauth_placeholder_note("facebook")
+            return self._send_json({"error": "Facebook sign-in is not configured yet", **note}, 501)
 
         # Upload Media (Base64)
         if path == "/api/upload":
