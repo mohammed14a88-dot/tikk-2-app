@@ -2046,62 +2046,49 @@
 
   // ---- Hardware / System Back Button Handler (TikTok-style in-app back) ----
   function handlePhoneBack() {
+    const fs = document.getElementById("tk-fs-player");
+    const sheet = $("#sheet-backdrop");
+    if (sheet && sheet.classList.contains("open")) { closeSheet(); return true; }
     const sub = $("#tikk-settings-sub");
     if (sub && sub.classList.contains("open")) {
-      const subBack = sub.querySelector("#st-sub-back");
-      if (subBack) { subBack.click(); return true; }
-      sub.classList.remove("open");
-      const main = $("#tikk-settings-main");
-      if (main) main.classList.add("open");
+      const back = sub.querySelector("#st-sub-back");
+      if (back) back.click(); else sub.classList.remove("open");
       return true;
     }
-    const act = $("#tikk-settings-activity");
+    const act = $("#tikk-activity-center");
     if (act && act.classList.contains("open")) {
       act.classList.remove("open");
-      const main = $("#tikk-settings-main");
-      if (main) main.classList.add("open");
+      $("#tikk-settings-main")?.classList.add("open");
       return true;
     }
     const main = $("#tikk-settings-main");
-    if (main && main.classList.contains("open")) {
-      main.classList.remove("open");
-      return true;
-    }
-    const sheet = $("#sheet-backdrop");
-    if (sheet && sheet.classList.contains("open")) {
-      closeSheet();
-      return true;
+    if (main && main.classList.contains("open")) { main.classList.remove("open"); return true; }
+    if (fs) {
+      const back = fs.querySelector(".tk-fs-back");
+      if (back) { back.click(); return true; }
     }
     const activeView = $(".view.active");
-    if (activeView && activeView.id !== "view-home") {
-      switchView("home", false);
-      return true;
-    }
+    if (activeView && activeView.id !== "view-home") { switchView("home", false); return true; }
     return false;
   }
 
-  // Keep a base guard state so pressing Back on home doesn't accidentally kill the app on first tap
+  // Maintain a history guard so Android back cannot leave the WebView.
+  function guardPhoneBack() {
+    try { history.pushState({ tikkRoot: true }, ""); } catch (_) {}
+  }
   try {
-    history.replaceState({ tikkRoot: true }, "");
+    if (!history.state || !history.state.tikkRoot) guardPhoneBack();
   } catch (_) {}
-
   window.addEventListener("popstate", () => {
-    const handled = handlePhoneBack();
-    if (!handled) {
-      // Already on home screen with nothing open
-      try { history.pushState({ tikkRoot: true }, ""); } catch (_) {}
-      toast("اضغط مرة أخرى للخروج أو أغلق التطبيق من المهام");
-    }
+    handlePhoneBack();
+    guardPhoneBack();
   });
-
-  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.addListener) {
+  if (window.Capacitor?.Plugins?.App?.addListener) {
     window.Capacitor.Plugins.App.addListener("backButton", () => {
-      if (!handlePhoneBack()) {
-        try { window.Capacitor.Plugins.App.exitApp(); } catch (_) {}
-      }
+      handlePhoneBack();
+      guardPhoneBack();
     });
   }
-
 
   // ---- v10.3 Clean Topbar: Working Fullscreen & Live Video Search ----
   (function initCleanTopbar() {
