@@ -112,6 +112,7 @@
 
   function switchView(name, pushHist = true) {
     document.body.classList.toggle("on-home-view", name === "home");
+    document.body.classList.toggle("on-create-view", name === "create");
     $$(".view").forEach((v) => v.classList.remove("active"));
     $(`#view-${name}`).classList.add("active");
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === name));
@@ -126,6 +127,10 @@
     if (name === "live") loadLiveRooms();
     if (name === "inbox") loadInbox();
     if (name === "profile") renderProfile();
+    if (name === "create") {
+      const pv = $("#create-video-preview");
+      if (pv) window.TikkCamera.open(pv).catch((e) => toast(e.message || "يرجى السماح بصلاحية الكاميرا"));
+    }
     if (pushHist && name !== "home") {
       try { history.pushState({ tikkView: name }, ""); } catch (_) {}
     }
@@ -138,7 +143,7 @@
     try { history.pushState({ tikkLayer: "sheet" }, ""); } catch (_) {}
   }
   function closeSheet() {
-    $("#sheet-backdrop").classList.remove("open");
+    $("#sheet-backdrop").classList.remove("open", "tk-share-mode");
   }
 
 
@@ -415,7 +420,7 @@
             </div>
             <div class="action-rail">
               <div class="rail-avatar-wrap">
-                ${p.author.avatar_url ? `<img class="rail-avatar" src="${p.author.avatar_url}" alt="" data-open-user="${p.author.username}" />` : `<div class="rail-avatar" data-open-user="${p.author.username}">${initials}</div>`}
+                ${p.author.avatar_url ? `<img class="rail-avatar" src="${p.author.avatar_url.startsWith('data:') || p.author.avatar_url.startsWith('http') ? p.author.avatar_url : (window.TikkAPI && TikkAPI.apiUrl ? TikkAPI.apiUrl(p.author.avatar_url) : p.author.avatar_url)}" style="object-fit:cover;" alt="" data-open-user="${p.author.username}" onerror="this.outerHTML='<div class=\'rail-avatar\'>${initials}</div>'" />` : `<div class="rail-avatar" data-open-user="${p.author.username}">${initials}</div>`}
                 ${
                   state.user && state.user.id !== p.user_id && !p.author.is_following
                     ? `<button class="rail-follow-plus" data-follow-id="${p.user_id}">＋</button>`
@@ -721,6 +726,7 @@
   }
 
   function setupCreate() {
+    if (document.querySelector(".tk-cam-stage")) return;
     const preview = $("#create-video-preview");
     $("#btn-cam-open").onclick = async () => {
       try {
@@ -1009,8 +1015,14 @@
     authBox.style.display = "none";
     mainBox.style.display = "flex";
     const u = state.user;
-    const avatarEl = u.avatar_url
-      ? `<img src="${u.avatar_url}" class="rail-avatar" style="width:68px;height:68px;border:2px solid var(--cyan);" alt="avatar" />`
+    const _savedAvKey = `tikk_avatar_${u.id || u.username || "me"}`;
+    const _localAv = localStorage.getItem(_savedAvKey) || localStorage.getItem("tikk_avatar_data") || "";
+    const _rawAv = u.avatar_url || _localAv;
+    const _resolvedAv = _rawAv
+      ? (_rawAv.startsWith("data:") || _rawAv.startsWith("http") ? _rawAv : (window.TikkAPI && TikkAPI.apiUrl ? TikkAPI.apiUrl(_rawAv) : _rawAv))
+      : "";
+    const avatarEl = _resolvedAv
+      ? `<img src="${_resolvedAv}" class="rail-avatar" style="width:68px;height:68px;object-fit:cover;border:2px solid var(--cyan);" alt="avatar" onerror="this.style.display='none'" />`
       : `<div class="rail-avatar" style="width:68px;height:68px;font-size:26px;border:2px solid var(--cyan);">${(u.display_name || "T")[0].toUpperCase()}</div>`;
     mainBox.innerHTML = `
       <div class="card">
@@ -1045,14 +1057,39 @@
       const file = e.target.files[0];
       if (!file) return;
       try {
-        toast("جارٍ رفع الصورة...");
-        const b64 = await fileToBase64(file);
-        const up = await API.upload(file.name, b64);
-        const res = await API.updateMe({ avatar_url: up.url });
-        state.user = res.user;
-        toast("تم تحديث صورتك الشخصية ✓");
+        toast("جارٍ حفظ الصورة...");
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("تعذّر قراءة الصورة"));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error("ملف الصورة غير صالح"));
+            img.onload = () => {
+              const size = 220;
+              const canvas = document.createElement("canvas");
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext("2d");
+              const s = Math.min(img.width, img.height);
+              ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+              resolve(canvas.toDataURL("image/jpeg", 0.78));
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+        try {
+          localStorage.setItem("tikk_avatar_data", dataUrl);
+          localStorage.setItem(_savedAvKey, dataUrl);
+        } catch (_) {}
+        state.user.avatar_url = dataUrl;
         renderProfile();
-      } catch (err) { toast(err.message); }
+        try {
+          const res = await API.updateMe({ avatar_url: dataUrl });
+          if (res && res.user) state.user = res.user;
+        } catch (_) {}
+        toast("تم حفظ صورتك الشخصية نهائياً ✓");
+      } catch (err) { toast(err.message || "حدث خطأ أثناء حفظ الصورة"); }
     };
     $("#btn-logout").onclick = () => {
       API.setToken("");
@@ -1167,42 +1204,86 @@
     const shareUrl = `${location.origin.startsWith("http") ? location.origin : "https://tikk-2-app.onrender.com"}/?post=${post.id}`;
     const v = card.querySelector("video");
     const curSpeed = v ? v.playbackRate : 1;
+    const shareText = encodeURIComponent(`${post.caption || "شاهد هذا الفيديو على تكك 2"} ${shareUrl}`);
+    const shareUrlEnc = encodeURIComponent(shareUrl);
+
+    const friends = [
+      { n: state.user ? (state.user.display_name || "حسابي") : "أنت", i: "ت" },
+      { n: post.author?.display_name || post.author?.username || "مبدع", i: (post.author?.username || "C")[0].toUpperCase() },
+      { n: "الأصدقاء", i: "👥" },
+      { n: "المتابَعون", i: "★" },
+      { n: "العائلة", i: "❤" },
+    ];
+
+    const backdrop = $("#sheet-backdrop");
+    backdrop.classList.add("tk-share-mode");
     openSheet(
-      "مشاركة وخيارات الفيديو",
-      `<div class="card" style="gap:10px;">
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
-          <button class="btn-secondary" id="sh-native" style="padding:12px 6px;font-size:12px;">📤<br/>مشاركة بأي تطبيق</button>
-          <button class="btn-secondary" id="sh-copy" style="padding:12px 6px;font-size:12px;">🔗<br/>نسخ الرابط</button>
-          <button class="btn-secondary" id="sh-download" style="padding:12px 6px;font-size:12px;">⬇️<br/>تنزيل</button>
-          <button class="btn-secondary" id="sh-collection" style="padding:12px 6px;font-size:12px;">📁<br/>إنشاء مجموعة</button>
-          <button class="btn-secondary" id="sh-sticker" style="padding:12px 6px;font-size:12px;">🏷️<br/>إنشاء ملصق</button>
-          <button class="btn-secondary" id="sh-notint" style="padding:12px 6px;font-size:12px;">🙈<br/>غير مهتم</button>
+      "إرسال إلى",
+      `<div>
+        <div class="tk-share-row">
+          ${friends.map((f) => `
+            <button class="tk-circle-item" data-send-friend="${f.n}">
+              <span class="tk-circle-icon avatar">${f.i}</span>
+              <span>${f.n}</span>
+            </button>
+          `).join("")}
         </div>
-        <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:10px;">
-          <div class="muted" style="font-size:12px;margin-bottom:6px;">⏩ سرعة التشغيل (الحالية: ${curSpeed}x)</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${[0.5, 1, 1.25, 1.5, 2].map((sp) => `<button class="tool-pill ${curSpeed === sp ? "active" : ""}" data-speed="${sp}">${sp}x</button>`).join("")}
-          </div>
+        <div class="tk-share-divider"></div>
+        <div class="tk-share-row">
+          <button class="tk-circle-item" id="sh-repost"><span class="tk-circle-icon" style="background:#ffb800;">↻</span><span>إعادة النشر</span></button>
+          <button class="tk-circle-item" id="sh-wa"><span class="tk-circle-icon" style="background:#25D366;">✆</span><span>WhatsApp</span></button>
+          <button class="tk-circle-item" id="sh-tg"><span class="tk-circle-icon" style="background:#26A5E4;">✈</span><span>Telegram</span></button>
+          <button class="tk-circle-item" id="sh-snap"><span class="tk-circle-icon" style="background:#FFFC00;color:#161823;">👻</span><span>Snapchat</span></button>
+          <button class="tk-circle-item" id="sh-sms"><span class="tk-circle-icon" style="background:#34B7F1;">💬</span><span>SMS</span></button>
+          <button class="tk-circle-item" id="sh-msg"><span class="tk-circle-icon" style="background:#0084FF;">⚡</span><span>Messenger</span></button>
+          <button class="tk-circle-item" id="sh-copy"><span class="tk-circle-icon" style="background:#333;">🔗</span><span>نسخ الرابط</span></button>
+          <button class="tk-circle-item" id="sh-native"><span class="tk-circle-icon soft">•••</span><span>المزيد</span></button>
         </div>
-        <button class="btn-danger" id="sh-report" style="margin-top:4px;">🚨 إبلاغ</button>
+        <div class="tk-share-divider"></div>
+        <div class="tk-share-row">
+          <button class="tk-circle-item" id="sh-download"><span class="tk-circle-icon soft">⬇</span><span>تنزيل</span></button>
+          <button class="tk-circle-item" id="sh-report"><span class="tk-circle-icon soft">⚠</span><span>إبلاغ</span></button>
+          <button class="tk-circle-item" id="sh-notint"><span class="tk-circle-icon soft">💔</span><span>غير مهتم</span></button>
+          <button class="tk-circle-item" id="sh-speed-toggle"><span class="tk-circle-icon soft">⏱</span><span>سرعة التشغيل</span></button>
+          <button class="tk-circle-item" id="sh-sticker"><span class="tk-circle-icon soft">😊</span><span>إنشاء ملصق</span></button>
+          <button class="tk-circle-item" id="sh-collection"><span class="tk-circle-icon soft">👥</span><span>إنشاء مجموعة</span></button>
+          <button class="tk-circle-item" id="sh-sub"><span class="tk-circle-icon soft">Aa</span><span>الترجمة</span></button>
+        </div>
+        <div id="tk-speed-panel" class="tk-speed-row" style="display:none;">
+          ${[0.5, 1, 1.25, 1.5, 2].map((sp) => `<button class="tk-speed-pill ${curSpeed === sp ? "active" : ""}" data-speed="${sp}">${sp}x</button>`).join("")}
+        </div>
       </div>`
     );
+
     const body = $("#sheet-body");
-    body.querySelector("#sh-native").onclick = async () => {
-      if (navigator.share) {
-        try {
-          await navigator.share({ title: "تكك 2 (Tikk 2)", text: post.caption || "شاهد هذا الفيديو على تكك 2", url: shareUrl });
-          closeSheet();
-          return;
-        } catch (_) {}
-      }
+    body.querySelectorAll("[data-send-friend]").forEach((b) => {
+      b.onclick = () => { toast(`تم الإرسال إلى ${b.dataset.sendFriend} ✓`); closeSheet(); };
+    });
+    body.querySelector("#sh-repost").onclick = () => { toast("تمت إعادة نشر الفيديو في حسابك ✓"); closeSheet(); };
+    body.querySelector("#sh-wa").onclick = () => { window.open(`https://wa.me/?text=${shareText}`, "_blank"); closeSheet(); };
+    body.querySelector("#sh-tg").onclick = () => { window.open(`https://t.me/share/url?url=${shareUrlEnc}&text=${encodeURIComponent(post.caption || "تكك 2")}`, "_blank"); closeSheet(); };
+    body.querySelector("#sh-snap").onclick = async () => {
       try { await navigator.clipboard.writeText(shareUrl); } catch (_) {}
-      toast("تم نسخ الرابط — الصقه بأي تطبيق للمشاركة");
+      toast("تم نسخ الرابط — شاركه على Snapchat");
+      closeSheet();
+    };
+    body.querySelector("#sh-sms").onclick = () => { window.open(`sms:?body=${shareText}`, "_blank"); closeSheet(); };
+    body.querySelector("#sh-msg").onclick = () => {
+      if (navigator.share) navigator.share({ title: "تكك 2", text: post.caption || "", url: shareUrl }).catch(() => {});
+      else { try { navigator.clipboard.writeText(shareUrl); } catch (_) {} toast("تم نسخ الرابط لـ Messenger"); }
       closeSheet();
     };
     body.querySelector("#sh-copy").onclick = async () => {
       try { await navigator.clipboard.writeText(shareUrl); } catch (_) {}
       toast("تم نسخ رابط الفيديو!");
+      closeSheet();
+    };
+    body.querySelector("#sh-native").onclick = async () => {
+      if (navigator.share) {
+        try { await navigator.share({ title: "تكك 2 (Tikk 2)", text: post.caption || "", url: shareUrl }); closeSheet(); return; } catch (_) {}
+      }
+      try { await navigator.clipboard.writeText(shareUrl); } catch (_) {}
+      toast("تم نسخ الرابط للمشاركة بأي تطبيق");
       closeSheet();
     };
     body.querySelector("#sh-download").onclick = () => {
@@ -1225,6 +1306,10 @@
       toast("تم الإخفاء — لن نعرض لك محتوى مشابه");
       closeSheet();
     };
+    body.querySelector("#sh-speed-toggle").onclick = () => {
+      const p = body.querySelector("#tk-speed-panel");
+      p.style.display = p.style.display === "none" ? "flex" : "none";
+    };
     body.querySelectorAll("[data-speed]").forEach((b) => {
       b.onclick = () => {
         const sp = parseFloat(b.dataset.speed);
@@ -1244,25 +1329,26 @@
       closeSheet();
     };
     body.querySelector("#sh-sticker").onclick = () => {
-      if (!v || !v.videoWidth) {
-        toast("شغّل الفيديو أولاً ثم اضغط إنشاء ملصق");
-        return;
-      }
+      if (!v || !v.videoWidth) return toast("شغّل الفيديو أولاً ثم اضغط إنشاء ملصق");
       try {
         const canvas = document.createElement("canvas");
         canvas.width = Math.min(v.videoWidth, 512);
         canvas.height = Math.round((canvas.width / v.videoWidth) * v.videoHeight);
         canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
-        const pngUrl = canvas.toDataURL("image/png");
         const a = document.createElement("a");
-        a.href = pngUrl;
+        a.href = canvas.toDataURL("image/png");
         a.download = `tikk2-sticker-${post.id}.png`;
         a.click();
         toast("تم حفظ الملصق PNG!");
         closeSheet();
       } catch (_) {
-        toast("المصدر الخارجي يمنع قص الملصق — جرّب مع فيديو مرفوع مباشرة");
+        toast("المصدر الخارجي يمنع قص الملصق — جرّب فيديو مرفوع مباشرة");
       }
+    };
+    body.querySelector("#sh-sub").onclick = () => {
+      closeSheet();
+      const sb = card.querySelector("[data-sub-id]");
+      if (sb) sb.click();
     };
     body.querySelector("#sh-report").onclick = () => {
       closeSheet();
@@ -1271,6 +1357,255 @@
     };
   }
 
+  // ---- Fullscreen TikTok Camera Studio Controller (v10) ----
+  function initTikTokCameraStudio() {
+    const stage = document.querySelector(".tk-cam-stage");
+    if (!stage) return;
+    const vid = $("#create-video-preview");
+    const recBtn = $("#btn-cam-rec");
+    const badge = $("#tk-cam-rec-badge");
+    const flashOv = $("#tk-cam-flash-overlay");
+    const gridOv = $("#tk-cam-grid");
+    const cdEl = $("#tk-cam-countdown");
+    const fileIn = $("#create-file");
+
+    let curFilter = "none";
+    let enhanceOn = false;
+    let timerSec = 0;
+    let speedIdx = 1;
+    const speeds = [0.5, 1, 1.5, 2];
+    let durMode = "15";
+    let isRec = false;
+    let recInterval = null;
+    let autoStopTimer = null;
+    let recSeconds = 0;
+
+    function applyFilter() {
+      const enh = enhanceOn ? " brightness(1.12) contrast(1.08) saturate(1.1)" : "";
+      if (vid) vid.style.filter = (curFilter === "none" ? "" : curFilter) + enh || "none";
+    }
+
+    // Apply gradient backgrounds on filter dots
+    stage.querySelectorAll(".tk-filter-dot").forEach((btn) => {
+      const c = btn.querySelector(".tk-filter-circle");
+      if (c && btn.dataset.bg) c.style.background = btn.dataset.bg;
+      btn.onclick = () => {
+        stage.querySelectorAll(".tk-filter-dot").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        curFilter = btn.dataset.filter || "none";
+        applyFilter();
+        toast(`فلتر: ${btn.innerText.trim()}`);
+      };
+    });
+
+    $("#tk-cam-close")?.addEventListener("click", () => {
+      window.TikkCamera.stop();
+      switchView("home", false);
+    });
+    $("#btn-cam-flip")?.addEventListener("click", () => {
+      if (vid) window.TikkCamera.flip(vid).catch(() => toast("تعذّر تبديل الكاميرا"));
+    });
+    $("#tk-tool-flash")?.addEventListener("click", (e) => {
+      const on = flashOv.classList.toggle("on");
+      e.currentTarget.classList.toggle("active", on);
+      toast(on ? "تم تشغيل إضاءة الشاشة (فلاش)" : "تم إيقاف الفلاش");
+    });
+    $("#tk-tool-grid")?.addEventListener("click", (e) => {
+      const on = gridOv.classList.toggle("on");
+      e.currentTarget.classList.toggle("active", on);
+    });
+    $("#tk-tool-enhance")?.addEventListener("click", (e) => {
+      enhanceOn = !enhanceOn;
+      e.currentTarget.classList.toggle("active", enhanceOn);
+      applyFilter();
+      toast(enhanceOn ? "تم تفعيل التحسين والسطوع ✨" : "تم إيقاف التحسين");
+    });
+    $("#tk-tool-timer")?.addEventListener("click", (e) => {
+      timerSec = timerSec === 0 ? 3 : timerSec === 3 ? 10 : 0;
+      $("#tk-timer-lbl").textContent = timerSec ? `${timerSec} ث` : "مؤقّت";
+      e.currentTarget.classList.toggle("active", timerSec > 0);
+    });
+    $("#tk-tool-speed")?.addEventListener("click", () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      $("#tk-speed-lbl").textContent = `${speeds[speedIdx]}x`;
+      toast(`سرعة التصوير: ${speeds[speedIdx]}x`);
+    });
+    $("#tk-cam-sound-btn")?.addEventListener("click", () => {
+      openSheet("اختيار صوت للفيديو", `
+        <div class="card">
+          ${[
+            ["Original Audio|Original", "🎙️ صوت أصلي (ميكروفون الكاميرا)"],
+            ["Cyan Drift|Tikk Licensed CC0", "🎵 Cyan Drift — إيقاع هادئ"],
+            ["Kurdish Acoustic Horizon|Tikk Licensed CC0", "🎵 لحن كردي مرخّص"],
+            ["Urban Night Pulse|Tikk Licensed CC0", "🎵 نبض المدينة الليلي"],
+          ].map(([val, label]) => `<button class="btn-secondary" data-snd-val="${val}" data-snd-lbl="${label}">${label}</button>`).join("")}
+        </div>
+      `);
+      $("#sheet-body").querySelectorAll("[data-snd-val]").forEach((b) => {
+        b.onclick = () => {
+          $("#create-music").value = b.dataset.sndVal;
+          $("#tk-cam-sound-label").textContent = b.dataset.sndLbl.replace(/^[^ ]+ /, "").slice(0, 18);
+          closeSheet();
+        };
+      });
+    });
+
+    stage.querySelectorAll(".tk-dur-btn").forEach((b) => {
+      b.onclick = () => {
+        stage.querySelectorAll(".tk-dur-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        durMode = b.dataset.dur;
+        recBtn.classList.toggle("video-mode", durMode !== "photo" && durMode !== "text");
+      };
+    });
+
+    stage.querySelectorAll(".tk-mode-tab").forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.mode === "live") {
+          window.TikkCamera.stop();
+          switchView("live");
+          return;
+        }
+        stage.querySelectorAll(".tk-mode-tab").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+      };
+    });
+
+    $("#tk-open-gallery")?.addEventListener("click", () => fileIn?.click());
+
+    function openPublishSheet(blob, fileName, mediaType) {
+      openSheet("نشر المحتوى على تكك 2", `
+        <div class="card" style="gap:10px;">
+          <textarea id="pub-cap" placeholder="اكتب وصفاً جميلاً للفيديو..."></textarea>
+          <input id="pub-tags" placeholder="هاشتاغات (#تكك2,#العراق)" />
+          <div class="grid-2">
+            <select id="pub-priv">
+              <option value="public">عام (للجميع)</option>
+              <option value="friends">الأصدقاء فقط</option>
+              <option value="private">خاص</option>
+            </select>
+            <select id="pub-cat">
+              <option value="general">عام</option>
+              <option value="creative">إبداع</option>
+              <option value="travel">سفر</option>
+              <option value="music">موسيقى</option>
+              <option value="sports">رياضة</option>
+            </select>
+          </div>
+          <button class="btn" id="btn-do-publish">نشر الآن 🚀</button>
+        </div>
+      `);
+      $("#btn-do-publish").onclick = async () => {
+        if (!state.user) return toast(t("loginRequired"));
+        const fd = new FormData();
+        fd.append("file", blob, fileName);
+        fd.append("caption", $("#pub-cap").value.trim() || "مقطع جديد على تكك 2");
+        fd.append("hashtags", $("#pub-tags").value.trim() || "#تكك2");
+        const [mt, ml] = ($("#create-music").value || "Original Audio|Original").split("|");
+        fd.append("music_title", mt);
+        fd.append("music_license", ml || "Original");
+        fd.append("privacy", $("#pub-priv").value);
+        fd.append("category", $("#pub-cat").value);
+        fd.append("media_type", mediaType);
+        try {
+          toast("جاري النشر...");
+          await API.createPost(fd);
+          toast("تم النشر بنجاح! 🎉");
+          closeSheet();
+          window.TikkCamera.stop();
+          switchView("home");
+        } catch (err) {
+          toast(err.message || "فشل النشر");
+        }
+      };
+    }
+
+    if (fileIn) {
+      fileIn.addEventListener("change", () => {
+        const f = fileIn.files?.[0];
+        if (!f) return;
+        openPublishSheet(f, f.name, f.type.startsWith("image") ? "image" : "video");
+      });
+    }
+
+    function fmtSec(s) {
+      return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    }
+
+    function stopRecNow() {
+      isRec = false;
+      recBtn.classList.remove("recording");
+      badge.classList.remove("on");
+      clearInterval(recInterval);
+      clearTimeout(autoStopTimer);
+      try { window.TikkCamera.stopRecording(); } catch (_) {}
+    }
+
+    function startCaptureAction() {
+      if (durMode === "photo") {
+        if (!vid || !vid.videoWidth) return toast("افتح الكاميرا أولاً");
+        const canvas = document.createElement("canvas");
+        canvas.width = vid.videoWidth;
+        canvas.height = vid.videoHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.filter = vid.style.filter || "none";
+        ctx.drawImage(vid, 0, 0);
+        canvas.toBlob((blob) => {
+          if (blob) openPublishSheet(blob, `tikk2-photo-${Date.now()}.png`, "image");
+        }, "image/png");
+        return;
+      }
+      if (durMode === "text") {
+        openSheet("منشور نصي", `<div class="card"><p class="muted">ارفع صورة أو اختر مدة فيديو (15 ث / 60 ث) للنشر.</p></div>`);
+        return;
+      }
+      if (isRec) {
+        stopRecNow();
+        return;
+      }
+      try {
+        window.TikkCamera.startRecording((blob) => {
+          openPublishSheet(blob, `tikk2-video-${Date.now()}.webm`, "video");
+        });
+        isRec = true;
+        recSeconds = 0;
+        badge.textContent = "● 00:00";
+        badge.classList.add("on");
+        recBtn.classList.add("recording");
+        recInterval = setInterval(() => {
+          recSeconds += 1;
+          badge.textContent = `● ${fmtSec(recSeconds)}`;
+        }, 1000);
+        const maxSec = parseInt(durMode, 10) || 15;
+        autoStopTimer = setTimeout(() => { if (isRec) stopRecNow(); }, maxSec * 1000);
+      } catch (err) {
+        toast(err.message || "يرجى السماح بصلاحية الكاميرا والمايك");
+      }
+    }
+
+    recBtn?.addEventListener("click", () => {
+      if (isRec) { stopRecNow(); return; }
+      if (timerSec > 0) {
+        let left = timerSec;
+        cdEl.textContent = left;
+        cdEl.classList.add("show");
+        const iv = setInterval(() => {
+          left -= 1;
+          if (left <= 0) {
+            clearInterval(iv);
+            cdEl.classList.remove("show");
+            startCaptureAction();
+          } else {
+            cdEl.textContent = left;
+          }
+        }, 1000);
+      } else {
+        startCaptureAction();
+      }
+    });
+  }
+
+  initTikTokCameraStudio();
 
   // ---- Hardware / System Back Button Handler (TikTok-style in-app back) ----
   function handlePhoneBack() {

@@ -311,18 +311,63 @@ window.TikkSettings = (() => {
 
     // Notifications Settings
     if (action === "notifications") {
-      openSub("الإشعارات", `<div class="st-card">
-        <div class="st-switch-row"><span>إشعارات الإعجابات</span><input type="checkbox" id="n-lk" ${prefs.notifLikes ? "checked" : ""}></div>
-        <div class="st-switch-row"><span>إشعارات التعليقات</span><input type="checkbox" id="n-cm" ${prefs.notifComments ? "checked" : ""}></div>
-        <div class="st-switch-row"><span>إشعارات البث المباشر</span><input type="checkbox" id="n-lv" ${prefs.notifLive ? "checked" : ""}></div>
-      </div><button class="st-primary-btn" id="n-save">حفظ</button>`);
-      document.getElementById("n-save").onclick = () => {
-        prefs.notifLikes = document.getElementById("n-lk").checked;
-        prefs.notifComments = document.getElementById("n-cm").checked;
-        prefs.notifLive = document.getElementById("n-lv").checked;
+      const mkSw = (id, checked) => `<label class="tk-switch"><input type="checkbox" id="${id}" ${checked ? "checked" : ""}><span class="tk-slider"></span></label>`;
+      openSub("الإشعارات", `
+        <div class="st-card">
+          <div class="tk-notif-row" id="row-push-toggle">
+            <div class="tk-notif-label"><b>إشعارات لحظية</b></div>
+            <div class="tk-notif-meta"><span id="lbl-push-state">${prefs.notifPush !== false ? "تشغيل" : "إيقاف تشغيل"}</span><span>‹</span></div>
+          </div>
+          <div class="tk-notif-row">
+            <div class="tk-notif-label"><b>إشعارات داخل التطبيق</b></div>
+            ${mkSw("n-inapp", prefs.notifInApp !== false)}
+          </div>
+          <div class="tk-notif-row" id="row-push-sched">
+            <div class="tk-notif-label">
+              <b>جدول الإشعارات اللحظية</b>
+              <span>قم بتعيين جدول زمني لإيقاف تشغيل الإشعارات اللحظية.</span>
+            </div>
+            <div class="tk-notif-meta"><span id="lbl-sched-state">${prefs.notifQuietHours ? "مفعّل" : ""}</span><span>‹</span></div>
+          </div>
+        </div>
+        <div class="tk-section-title">التفاعلات</div>
+        <div class="st-card">
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>تسجيلات الإعجاب</b></div>${mkSw("n-lk", prefs.notifLikes !== false)}</div>
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>مرات الإضافة إلى المحفوظات</b></div>${mkSw("n-bm", prefs.notifBookmarks !== false)}</div>
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>التعليقات</b></div>${mkSw("n-cm", prefs.notifComments !== false)}</div>
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>متابعون جدد</b></div>${mkSw("n-fl", prefs.notifFollows !== false)}</div>
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>زيارات الملف الشخصي</b></div>${mkSw("n-pv", !!prefs.notifProfileViews)}</div>
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>منشورات معاد نشرها</b></div>${mkSw("n-rp", !!prefs.notifReposts)}</div>
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>إشعارات البث المباشر</b></div>${mkSw("n-lv", prefs.notifLive !== false)}</div>
+          <div class="tk-notif-row"><div class="tk-notif-label"><b>الرسائل المباشرة</b></div>${mkSw("n-dm", prefs.notifDms !== false)}</div>
+        </div>
+      `);
+      const bindSw = (id, key) => {
+        const el = document.getElementById(id);
+        if (el) el.onchange = () => { prefs[key] = el.checked; savePrefs(prefs); toast("تم الحفظ ✓"); };
+      };
+      bindSw("n-inapp", "notifInApp");
+      bindSw("n-lk", "notifLikes");
+      bindSw("n-bm", "notifBookmarks");
+      bindSw("n-cm", "notifComments");
+      bindSw("n-fl", "notifFollows");
+      bindSw("n-pv", "notifProfileViews");
+      bindSw("n-rp", "notifReposts");
+      bindSw("n-lv", "notifLive");
+      bindSw("n-dm", "notifDms");
+      const rPush = document.getElementById("row-push-toggle");
+      if (rPush) rPush.onclick = () => {
+        prefs.notifPush = prefs.notifPush === false;
         savePrefs(prefs);
-        toast("تم حفظ إعدادات الإشعارات ✓");
-        document.getElementById("st-sub-back").click();
+        document.getElementById("lbl-push-state").textContent = prefs.notifPush ? "تشغيل" : "إيقاف تشغيل";
+        toast(prefs.notifPush ? "تم تشغيل الإشعارات اللحظية" : "تم إيقاف الإشعارات اللحظية");
+      };
+      const rSched = document.getElementById("row-push-sched");
+      if (rSched) rSched.onclick = () => {
+        prefs.notifQuietHours = !prefs.notifQuietHours;
+        savePrefs(prefs);
+        document.getElementById("lbl-sched-state").textContent = prefs.notifQuietHours ? "11م – 7ص" : "";
+        toast(prefs.notifQuietHours ? "تم تفعيل الهدوء (11م – 7ص)" : "تم إلغاء جدول الهدوء");
       };
       return;
     }

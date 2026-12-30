@@ -1573,7 +1573,7 @@ class TikkHandler(BaseHTTPRequestHandler):
                 params.append(str(body["bio"]).strip()[:200])
             if "avatar_url" in body:
                 fields.append("avatar_url=?")
-                params.append(str(body["avatar_url"]).strip()[:300])
+                params.append(str(body["avatar_url"]).strip()[:40000])
             if "country" in body:
                 fields.append("country=?")
                 params.append(str(body["country"]).upper()[:4])
