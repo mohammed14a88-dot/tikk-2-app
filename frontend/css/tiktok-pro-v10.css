@@ -1301,3 +1301,11 @@ body[data-theme="dark"] .tk-fs-opt-btn {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Profile: seamless page background, no enclosing grey card. */
+#profile-main-box .tk-prof-card, .card.tk-prof-card {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
