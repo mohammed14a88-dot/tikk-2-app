@@ -17,7 +17,19 @@
   };
 
   const $ = (sel) => document.querySelector(sel);
-  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const $ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  window.tikkGoogleCredential = async (response) => {
+    try {
+      const res = await API.oauth("google", response.credential);
+      API.setToken(res.token);
+      state.user = res.user;
+      toast("تم تسجيل الدخول بحساب Google");
+      renderProfile();
+    } catch (err) {
+      toast(err.message || "تعذر تسجيل الدخول باستخدام Google");
+    }
+  };
 
   function toast(msg) {
     const el = $("#toast");
@@ -1111,8 +1123,29 @@
           toast(err.message);
         }
       };
-      $("#btn-oauth-google").onclick = () => API.oauth("google").catch(() => toast("تسجيل Google يحتاج ربط مفتاح GOOGLE_CLIENT_ID — حالياً استخدم البريد الإلكتروني أعلاه."));
-      $("#btn-oauth-fb").onclick = () => API.oauth("facebook").catch(() => toast("تسجيل Facebook يحتاج ربط مفتاح FACEBOOK_APP_ID — حالياً استخدم البريد الإلكتروني أعلاه."));
+      $("#btn-oauth-google").onclick = async () => {
+        try {
+          if (!window.google?.accounts?.id) {
+            toast("خدمة Google لم تجهز بعد. أعد تحميل الصفحة وحاول مجدداً.");
+            return;
+          }
+          const cfg = await API.authConfig();
+          if (!cfg.google_client_id) {
+            toast("إعداد Google Client ID غير مكتمل على الخادم.");
+            return;
+          }
+          window.google.accounts.id.initialize({
+            client_id: cfg.google_client_id,
+            callback: window.tikkGoogleCredential,
+            auto_select: false,
+            cancel_on_tap_outside: true,
+          });
+          window.google.accounts.id.prompt();
+        } catch (err) {
+          toast(err.message || "تعذر بدء تسجيل Google");
+        }
+      };
+      $("#btn-oauth-fb").onclick = () => API.oauth("facebook").catch((err) => toast(err.message || "تسجيل Facebook غير مهيأ بعد."));
       return;
     }
 
