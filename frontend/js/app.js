@@ -148,11 +148,18 @@
   function openSheet(title, html) {
     $("#sheet-title").textContent = title;
     $("#sheet-body").innerHTML = html;
-    $("#sheet-backdrop").classList.add("open");
+    const backdrop = $("#sheet-backdrop");
+    // The fullscreen player is mounted on body above the app's normal sheets.
+    // Lift the sheet out of the app stacking context while the player is open.
+    if (document.getElementById("tk-fs-player")) {
+      document.body.appendChild(backdrop);
+      backdrop.classList.add("tk-over-player");
+    }
+    backdrop.classList.add("open");
     try { history.pushState({ tikkLayer: "sheet" }, ""); } catch (_) {}
   }
   function closeSheet() {
-    $("#sheet-backdrop").classList.remove("open", "tk-share-mode");
+    $("#sheet-backdrop").classList.remove("open", "tk-share-mode", "tk-over-player");
   }
 
 
