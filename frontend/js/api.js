@@ -13,7 +13,14 @@ window.TikkAPI = (() => {
     const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
     const tok = getToken();
     if (tok) headers["Authorization"] = `Bearer ${tok}`;
-    const res = await fetch(apiUrl(path), Object.assign({}, options, { headers }));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let res;
+    try {
+      res = await fetch(apiUrl(path), Object.assign({}, options, { headers, signal: controller.signal }));
+    } finally {
+      clearTimeout(timer);
+    }
     let data = {};
     try {
       data = await res.json();
