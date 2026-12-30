@@ -1122,28 +1122,44 @@
           toast(err.message);
         }
       };
-      $("#btn-oauth-google").onclick = async () => {
+      (async () => {
+        const button = $("#btn-oauth-google");
+        if (!button) return;
+        const showError = (message) => {
+          button.textContent = message;
+          button.onclick = () => location.reload();
+        };
         try {
-          if (!window.google?.accounts?.id) {
-            toast("خدمة Google لم تجهز بعد. أعد تحميل الصفحة وحاول مجدداً.");
-            return;
-          }
           const cfg = await API.authConfig();
           if (!cfg.google_client_id) {
-            toast("إعداد Google Client ID غير مكتمل على الخادم.");
+            showError("تسجيل Google غير مهيأ — إعادة المحاولة");
             return;
           }
+          let attempts = 0;
+          while (!window.google?.accounts?.id && attempts++ < 50) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+          }
+          if (!window.google?.accounts?.id) {
+            showError("تعذر تحميل Google — إعادة المحاولة");
+            return;
+          }
+          const holder = document.createElement("div");
+          holder.style.display = "flex";
+          holder.style.justifyContent = "center";
+          button.replaceWith(holder);
           window.google.accounts.id.initialize({
             client_id: cfg.google_client_id,
             callback: window.tikkGoogleCredential,
-            auto_select: false,
-            cancel_on_tap_outside: true,
+            auto_select: false
           });
-          window.google.accounts.id.prompt();
+          window.google.accounts.id.renderButton(holder, {
+            type: "standard", theme: "outline", size: "large",
+            text: "continue_with", locale: "ar"
+          });
         } catch (err) {
-          toast(err.message || "تعذر بدء تسجيل Google");
+          showError("تعذر بدء Google — إعادة المحاولة");
         }
-      };
+      })();
       return;
     }
 
