@@ -15,6 +15,20 @@
   <link rel="apple-touch-icon" href="/assets/icon-512.png?v=10" />
 </head>
 <body data-theme="light" class="on-home-view">
+  <script>
+    // Release the splash independently of the application bundle.
+    (function () {
+      function release() {
+        var splash = document.getElementById("splash");
+        if (splash) { splash.classList.add("hidden"); splash.style.display = "none"; }
+      }
+      window.addEventListener("load", release);
+      setTimeout(release, 3500);
+      window.addEventListener("error", function (event) {
+        if (event.target && event.target.tagName === "SCRIPT") release();
+      }, true);
+    })();
+  </script>
   <div class="app-shell">
     <!-- Splash Screen -->
     <div id="splash" class="splash">
@@ -227,10 +241,10 @@
   </div>
 
   <script src="/js/i18n.js?v=21"></script>
-  <script src="/js/api.js?v=21"></script>
+  <script src="/js/api.js?v=34"></script>
   <script src="/js/camera.js?v=8"></script>
   <script src="/js/live.js?v=8"></script>
   <script src="/js/settings.js?v=22"></script>
-  <script src="/js/app.js?v=33"></script>
+  <script src="/js/app.js?v=34"></script>
 </body>
 </html>
