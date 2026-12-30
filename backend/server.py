@@ -1398,10 +1398,22 @@ class TikkHandler(BaseHTTPRequestHandler):
             if not admin:
                 return
             raw_url = (body.get("url") or "").strip()
-            yt_match = re.search(r"(?:youtube\.com/(?:shorts/|watch\?v=|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})", raw_url)
-            if not yt_match:
-                return self._send_json({"error": "Invalid YouTube or Shorts URL"}, 400)
-            vid_id = yt_match.group(1)
+            try:
+                parsed = urllib.parse.urlparse(raw_url if "://" in raw_url else "https://" + raw_url)
+                host = (parsed.hostname or "").lower()
+                parts = parsed.path.strip("/").split("/")
+                vid_id = ""
+                if host in ("youtu.be", "www.youtu.be"):
+                    vid_id = parts[0]
+                elif host in ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"):
+                    if parts[0] == "watch":
+                        vid_id = urllib.parse.parse_qs(parsed.query).get("v", [""])[0]
+                    elif len(parts) >= 2 and parts[0] in ("shorts", "embed", "live"):
+                        vid_id = parts[1]
+                if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid_id):
+                    raise ValueError("Invalid video ID")
+            except (ValueError, IndexError):
+                return self._send_json({"error": "رابط يوتيوب غير صالح"}, 400)
             embed_url = f"https://www.youtube.com/embed/{vid_id}"
             caption = (body.get("caption") or "YouTube Shorts (Official Embed)").strip()[:500]
             hashtags = (body.get("hashtags") or "#Shorts,#Tikk2").strip()[:250]
