@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("TIKK_DATA_DIR", str(BASE_DIR / "data")))
 UPLOADS_DIR = DATA_DIR / "uploads"
 DB_PATH = Path(os.environ.get("TIKK_DB_PATH", str(DATA_DIR / "tikk.db")))
 
@@ -32,3 +32,4 @@ TOKEN_TTL_SECONDS = 60 * 60 * 24 * 14  # 14 days
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
