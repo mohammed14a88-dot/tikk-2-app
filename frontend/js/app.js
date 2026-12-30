@@ -1519,9 +1519,9 @@
       })
     );
     $("#btn-top-live") && ($("#btn-top-live").onclick = () => switchView("live"));
-    $("#btn-explore-search").onclick = loadExplore;
-    $("#filter-country").onchange = loadExplore;
-    $("#filter-lang").onchange = loadExplore;
+    if ($("#btn-explore-search")) $("#btn-explore-search").onclick = loadExplore;
+    if ($("#filter-country")) $("#filter-country").onchange = loadExplore;
+    if ($("#filter-lang")) $("#filter-lang").onchange = loadExplore;
     $$("#view-explore [data-sort]").forEach((c) =>
       c.addEventListener("click", () => {
         $$("#view-explore [data-sort]").forEach((x) => x.classList.remove("active"));
@@ -2181,7 +2181,14 @@
     }
   })();
 
-  boot();
+  // Always dismiss the splash even if initialization or the network fails.
+  setTimeout(() => document.getElementById("splash")?.classList.add("hidden"), 2500);
+  boot().catch((err) => {
+    console.error("Tikk startup failed", err);
+    document.getElementById("splash")?.classList.add("hidden");
+    const feed = document.getElementById("feed-scroller");
+    if (feed && !feed.children.length) feed.textContent = "تعذر تحميل الصفحة، يرجى إعادة المحاولة";
+  });
 
   // v8 Selectable Black & White Theme Toggle
   const applyTheme = (th) => {
