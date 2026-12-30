@@ -1094,7 +1094,6 @@
         </div>
         <div class="grid-2">
           <button class="btn-secondary" id="btn-oauth-google">G ${t("googleLogin")}</button>
-          <button class="btn-secondary" id="btn-oauth-fb">f ${t("facebookLogin")}</button>
         </div>`;
       $("#btn-login").onclick = async () => {
         try {
@@ -1145,7 +1144,6 @@
           toast(err.message || "تعذر بدء تسجيل Google");
         }
       };
-      $("#btn-oauth-fb").onclick = () => API.oauth("facebook").catch((err) => toast(err.message || "تسجيل Facebook غير مهيأ بعد."));
       return;
     }
 
