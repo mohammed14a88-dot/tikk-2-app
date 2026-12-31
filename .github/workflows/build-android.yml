@@ -1,3 +1,4 @@
+# Native Google Sign-In build configuration
 name: Build Tikk 2 Android (APK & AAB)
 
 on:
