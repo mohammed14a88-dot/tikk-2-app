@@ -117,6 +117,19 @@ jobs:
               ma.write_text(code[:idx] + method + code[idx:])
           PY
 
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: tikk-2-android-debug-keystore-v1
+
+      - name: Create Android debug signing key if missing
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Build Debug APK
         working-directory: android
         run: |
@@ -125,12 +138,7 @@ jobs:
 
       - name: Print Android debug signing fingerprints for Google OAuth
         run: |
-          if [ -f "$HOME/.android/debug.keystore" ]; then
-            keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E 'SHA1:|SHA256:'
-          else
-            echo "Debug keystore not found after APK build"
-            exit 1
-          fi
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E 'SHA1:|SHA256:'
 
       - name: Build Release AAB (Google Play)
         working-directory: android
