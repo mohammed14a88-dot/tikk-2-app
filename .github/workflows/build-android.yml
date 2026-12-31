@@ -52,7 +52,10 @@ jobs:
               }
               const response = await SocialLogin.login({
                 provider: 'google',
-                options: {}
+                options: {
+                  filterByAuthorizedAccounts: false,
+                  scopes: ['email', 'profile']
+                }
               });
               const idToken = response?.result?.idToken;
               if (!idToken) throw new Error('Google لم يُرجع رمز التحقق. حاول مرة أخرى.');
