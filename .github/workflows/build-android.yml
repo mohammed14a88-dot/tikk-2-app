@@ -279,6 +279,17 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 --decode > android/app/tikk2-release.jks
+            ACTUAL_KEY_ALIAS="$(keytool -list -v -keystore android/app/tikk2-release.jks -storetype PKCS12 -storepass "$KEYSTORE_PASS" | sed -n 's/^Alias name: //p' | head -n 1)"
+            if [ -z "$ACTUAL_KEY_ALIAS" ]; then
+              echo "::error::Could not find a key alias in the configured Android release keystore."
+              exit 1
+            fi
+            EFFECTIVE_KEY_ALIAS="$KEY_ALIAS"
+            if ! keytool -list -keystore android/app/tikk2-release.jks -storetype PKCS12 -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              echo "::warning::Configured ANDROID_KEY_ALIAS was not found; using the alias present in the keystore."
+              EFFECTIVE_KEY_ALIAS="$ACTUAL_KEY_ALIAS"
+            fi
+            echo "key_alias=$EFFECTIVE_KEY_ALIAS" >> "$GITHUB_OUTPUT"
             python3 - <<'PY'
           from pathlib import Path
           import re
@@ -313,7 +324,7 @@ jobs:
         working-directory: android
         env:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_ALIAS: ${{ steps.release_sign.outputs.key_alias }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
