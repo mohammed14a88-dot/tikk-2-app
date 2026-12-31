@@ -481,17 +481,20 @@ class TikkHandler(BaseHTTPRequestHandler):
                     app_token = create_token(row["id"], row["username"], row["role"])
 
                 if source == "apk":
-                    deep_link = f"tikk2://oauth?token={urllib.parse.quote(app_token)}"
+                    tok_q = urllib.parse.quote(app_token)
+                    deep_link = f"tikk2://oauth?token={tok_q}"
+                    intent_link = f"intent://oauth?token={tok_q}#Intent;scheme=tikk2;package=app.tikk.social;end"
                     html_body = (
                         "<!doctype html><html dir='rtl' lang='ar'><head><meta charset='utf-8'>"
                         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
                         "<title>تم تسجيل الدخول - تكك 2</title>"
                         "<style>body{background:#0b0c10;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:24px}"
                         ".box{max-width:340px}.btn{display:inline-block;margin-top:20px;padding:14px 26px;background:#fe2c55;color:#fff;text-decoration:none;border-radius:999px;font-weight:700;font-size:16px}</style>"
-                        f"<script>setTimeout(function(){{window.location.href='{deep_link}';}},250);</script>"
+                        f"<script>setTimeout(function(){{window.location.replace('{intent_link}');}},120);"
+                        f"setTimeout(function(){{window.location.replace('{deep_link}');}},650);</script>"
                         "</head><body><div class='box'><h2>تم تسجيل الدخول بنجاح ✅</h2>"
-                        "<p>اضغط الزر للعودة إلى تطبيق تكك 2</p>"
-                        f"<a class='btn' href='{deep_link}'>فتح تطبيق تكك 2</a></div></body></html>"
+                        "<p>جارٍ إعادتك إلى تطبيق تكك 2...</p>"
+                        f"<a class='btn' href='{deep_link}'>العودة إلى تطبيق تكك 2</a></div></body></html>"
                     ).encode("utf-8")
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html; charset=utf-8")

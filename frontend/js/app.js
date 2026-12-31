@@ -1173,18 +1173,16 @@
             button.onclick = async () => {
               const originalText = button.textContent;
               button.disabled = true;
-              button.textContent = "جارٍ الاتصال بـ Google...";
+              button.textContent = "جارٍ فتح Google...";
               try {
-                const credential = await window.TikkNativeGoogle.signIn(cfg.google_client_id);
-                await window.tikkGoogleCredential({ credential });
-              } catch (err) {
                 const startUrl = API.apiUrl("/api/auth/google/start?source=apk");
                 if (window.TikkNativeGoogle?.openBrowserOAuth) {
-                  toast("جارٍ فتح تسجيل الدخول الآمن عبر المتصفح...");
                   await window.TikkNativeGoogle.openBrowserOAuth(startUrl);
                 } else {
                   window.location.href = startUrl;
                 }
+              } catch (err) {
+                toast("تعذّر فتح Google — حاول مرة ثانية");
               } finally {
                 if (button.isConnected) {
                   button.disabled = false;
