@@ -658,7 +658,24 @@ window.TikkSettings = (() => {
 
     if (action === "help") return renderHelpCenter(user, toast);
     if (action === "privacy_center") return openSub("مركز الخصوصية", `<div class="st-card"><div class="st-panel-body">نلتزم بسياسة خصوصية Google Play: يمكنك جعل حسابك خاصاً، حظر أي مستخدم، أو حذف حسابك وجميع بياناتك نهائياً من قائمة «الحساب».</div></div>`);
-    if (action === "terms") return openSub("الشروط والسياسات", `<div class="st-card"><div class="st-panel-body">يُمنع المحتوى المخالف لحقوق النشر أو خطاب الكراهية. تُستخدم واجهات API الرسمية المرخّصة (Pexels / Pixabay) أو محتوى المستخدمين الأصلي فقط.</div></div>`);
+    if (action === "terms") {
+      openSub("الشروط والسياسات", `
+        <style>
+          .legal-links{display:flex;flex-direction:column;gap:10px;padding:14px}
+          .legal-link{display:flex;align-items:center;gap:12px;width:100%;text-align:right;border:1px solid #e5e7eb;border-radius:13px;padding:15px;background:var(--card,#fff);color:inherit;font:inherit}
+          .legal-link .legal-ico{font-size:24px}.legal-link b{display:block}.legal-link small{display:block;color:#778092;margin-top:4px}
+          .legal-note{font-size:12px;line-height:1.8;color:#6b7280;padding:12px}
+        </style>
+        <div class="st-card legal-links">
+          <button type="button" class="legal-link" id="open-terms-page"><span class="legal-ico">📜</span><span><b>شروط الاستخدام</b><small>القواعد والأحكام الخاصة باستخدام Tikk-2</small></span><span>‹</span></button>
+          <button type="button" class="legal-link" id="open-privacy-page"><span class="legal-ico">🔐</span><span><b>سياسة الخصوصية</b><small>كيف نجمع المعلومات ونستخدمها ونحميها</small></span><span>‹</span></button>
+          <div class="legal-note">يرجى قراءة الوثائق قبل استخدام التطبيق. يمكنك الرجوع إلى هذه الصفحة في أي وقت لمراجعة آخر نسخة منشورة.</div>
+        </div>`);
+      const base = "https://tikk-2-app.onrender.com/";
+      document.getElementById("open-terms-page").onclick = () => window.open(base + "terms.html", "_blank");
+      document.getElementById("open-privacy-page").onclick = () => window.open(base + "privacy.html", "_blank");
+      return;
+    }
 
     if (action === "switch_account" || action === "logout") {
       window.TikkAPI.setToken("");
