@@ -1229,14 +1229,16 @@
     const _resolvedAv = _rawAv
       ? (_rawAv.startsWith("data:") || _rawAv.startsWith("http") ? _rawAv : (window.TikkAPI && TikkAPI.apiUrl ? TikkAPI.apiUrl(_rawAv) : _rawAv))
       : "";
+    const _avInitial = (u.display_name || u.username || "T")[0].toUpperCase();
+    const _avFallback = `<div class="rail-avatar" style="width:68px;height:68px;font-size:26px;border:2px solid var(--cyan);display:flex;align-items:center;justify-content:center;flex-shrink:0;">${_avInitial}</div>`;
     const avatarEl = _resolvedAv
-      ? `<img src="${_resolvedAv}" class="rail-avatar" style="width:68px;height:68px;object-fit:cover;border:2px solid var(--cyan);" alt="avatar" onerror="this.style.display='none'" />`
-      : `<div class="rail-avatar" style="width:68px;height:68px;font-size:26px;border:2px solid var(--cyan);">${(u.display_name || "T")[0].toUpperCase()}</div>`;
+      ? `${_avFallback}<img src="${_resolvedAv}" referrerpolicy="no-referrer" class="rail-avatar" style="position:absolute;inset:0;width:68px;height:68px;object-fit:cover;border:2px solid var(--cyan);" alt="avatar" onerror="this.remove()" />`
+      : _avFallback;
     mainBox.innerHTML = `
       <div class="card tk-prof-card">
         <div class="tk-prof-header">
           <div style="display:flex;align-items:center;gap:12px;">
-            <div style="position:relative;cursor:pointer;" id="prof-avatar-wrap" title="تغيير الصورة الشخصية">
+            <div style="position:relative;cursor:pointer;width:68px;height:68px;flex-shrink:0;" id="prof-avatar-wrap" title="تغيير الصورة الشخصية">
               ${avatarEl}
               <span style="position:absolute;bottom:-2px;right:-2px;background:#161823;color:#fff;width:20px;height:20px;border-radius:50%;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;">+</span>
               <input type="file" id="prof-avatar-file" accept="image/*" style="display:none;" />
