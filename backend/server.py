@@ -349,6 +349,23 @@ class TikkHandler(BaseHTTPRequestHandler):
                 row = conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
                 return self._send_json({"user": _serialize_user(conn, row, user["id"])})
 
+        # Help Center: ticket history and admin queue
+        if path == "/api/support/tickets/me":
+            user = self._require_auth()
+            if not user:
+                return
+            with db_tx() as conn:
+                rows = conn.execute("SELECT id, category, subject, message, status, created_at, updated_at FROM support_tickets WHERE user_id=? ORDER BY created_at DESC LIMIT 50", (user["id"],)).fetchall()
+                return self._send_json({"items": [dict(r) for r in rows]})
+        if path == "/api/admin/support/tickets":
+            admin = self._require_admin()
+            if not admin:
+                return
+            with db_tx() as conn:
+                rows = conn.execute("""SELECT t.id,t.category,t.subject,t.message,t.status,t.created_at,u.username,u.email,u.display_name
+                    FROM support_tickets t JOIN users u ON u.id=t.user_id
+                    ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END,t.created_at DESC LIMIT 200""").fetchall()
+                return self._send_json({"items": [dict(r) for r in rows]})
         # Feed & Explore
         if path == "/api/feed":
             viewer = self._current_user()
@@ -862,6 +879,22 @@ class TikkHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             return self._send_json({"error": f"Invalid JSON body: {exc}"}, 400)
 
+        # Create a Help Center support ticket
+        if path == "/api/support/tickets":
+            user = self._require_auth()
+            if not user:
+                return
+            category = (body.get("category") or "other").strip()[:40]
+            subject = (body.get("subject") or "").strip()[:120]
+            message = (body.get("message") or "").strip()[:3000]
+            if len(subject) < 4 or len(message) < 10:
+                return self._send_json({"error": "يرجى كتابة عنوان واضح وتفاصيل لا تقل عن 10 أحرف"}, 400)
+            ticket_id = new_id("help")
+            ts = now_ts()
+            with db_tx() as conn:
+                conn.execute("INSERT INTO support_tickets (id,user_id,category,subject,message,status,created_at,updated_at) VALUES (?,?,?,?,?,'open',?,?)",
+                    (ticket_id,user["id"],category,subject,message,ts,ts))
+            return self._send_json({"id":ticket_id,"status":"open","message":"تم استلام طلب المساعدة"},201)
         # Register with Email
         if path == "/api/auth/register":
             email = (body.get("email") or "").strip().lower()
