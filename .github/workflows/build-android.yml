@@ -288,6 +288,7 @@ jobs:
               signingConfigs {
                   release {
                       storeFile file("tikk2-release.jks")
+                      storeType "PKCS12"
                       storePassword System.getenv("KEYSTORE_PASS")
                       keyAlias System.getenv("KEY_ALIAS")
                       keyPassword System.getenv("KEY_PASS")
