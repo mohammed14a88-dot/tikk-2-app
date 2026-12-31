@@ -30,9 +30,92 @@ jobs:
         run: |
           if [ ! -f package.json ]; then npm init -y; fi
           npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capgo/capacitor-social-login
+          npm install --save-dev esbuild
+          cat > frontend/js/google-native-entry.js <<'JS'
+          import { Capacitor } from '@capacitor/core';
+          import { SocialLogin } from '@capgo/capacitor-social-login';
+
+          let initialized = false;
+          window.TikkNativeGoogle = {
+            isNative: () => Capacitor.isNativePlatform(),
+            signIn: async (webClientId) => {
+              if (!Capacitor.isNativePlatform()) {
+                throw new Error('تسجيل Google الأصلي متاح داخل تطبيق Android فقط');
+              }
+              if (!initialized) {
+                await SocialLogin.initialize({
+                  google: { webClientId, skipAuthOnlyAuthorizationAfterSignIn: true }
+                });
+                initialized = true;
+              }
+              const response = await SocialLogin.login({
+                provider: 'google',
+                options: {}
+              });
+              const idToken = response?.result?.idToken;
+              if (!idToken) throw new Error('Google لم يُرجع رمز التحقق. حاول مرة أخرى.');
+              return idToken;
+            }
+          };
+          JS
+          npx esbuild frontend/js/google-native-entry.js --bundle --format=iife --platform=browser --outfile=frontend/js/google-native.bundle.js
           if [ ! -f capacitor.config.json ]; then cp android-config/capacitor.config.json ./capacitor.config.json; fi
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
+
+      - name: Configure native Google Sign-In activity callback
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          imports = """import ee.forgr.capacitor.social.login.GoogleProvider;
+          import ee.forgr.capacitor.social.login.SocialLoginPlugin;
+          import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
+          import com.getcapacitor.PluginHandle;
+          import com.getcapacitor.Plugin;
+          import android.content.Intent;
+          import android.util.Log;
+          """
+          methods = """
+              @Override
+              public void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode >= GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MIN &&
+                      requestCode < GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MAX) {
+                      PluginHandle handle = getBridge().getPlugin("SocialLogin");
+                      if (handle == null) {
+                          Log.i("Google Activity Result", "SocialLogin plugin handle is null");
+                          return;
+                      }
+                      Plugin plugin = handle.getInstance();
+                      if (plugin instanceof SocialLoginPlugin) {
+                          ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
+                      }
+                  }
+              }
+
+              @Override
+              public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
+          """
+          for activity in Path("android/app/src/main/java").rglob("MainActivity.java"):
+              code = activity.read_text(encoding="utf-8")
+              if "ModifiedMainActivityForSocialLoginPlugin" in code:
+                  continue
+              code = code.replace(
+                  "import com.getcapacitor.BridgeActivity;",
+                  imports + "\nimport com.getcapacitor.BridgeActivity;"
+              )
+              code = code.replace(
+                  "public class MainActivity extends BridgeActivity {",
+                  "public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {"
+              )
+              pos = code.rfind("}")
+              if pos < 0:
+                  raise RuntimeError("MainActivity class closing brace not found")
+              code = code[:pos] + methods + "\n" + code[pos:]
+              activity.write_text(code, encoding="utf-8")
+              print("Configured native Google Sign-In in", activity)
+          PY
 
       - name: Inject Android camera, mic permissions & custom launcher icon
         run: |
