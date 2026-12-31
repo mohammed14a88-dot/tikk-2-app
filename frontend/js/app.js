@@ -1778,6 +1778,7 @@
           <button class="tk-circle-item" id="sh-sticker"><span class="tk-circle-icon soft">😊</span><span>إنشاء ملصق</span></button>
           <button class="tk-circle-item" id="sh-collection"><span class="tk-circle-icon soft">👥</span><span>إنشاء مجموعة</span></button>
           <button class="tk-circle-item" id="sh-sub"><span class="tk-circle-icon soft">Aa</span><span>الترجمة</span></button>
+          <button class="tk-circle-item" id="sh-block"><span class="tk-circle-icon soft" style="color:#fe2c55;">⛔</span><span>حظر الحساب</span></button>
         </div>
         <div id="tk-speed-panel" class="tk-speed-row" style="display:none;">
           ${[0.5, 1, 1.25, 1.5, 2].map((sp) => `<button class="tk-speed-pill ${curSpeed === sp ? "active" : ""}" data-speed="${sp}">${sp}x</button>`).join("")}
@@ -1890,6 +1891,22 @@
       closeSheet();
       const sb = card.querySelector("[data-sub-id]");
       if (sb) sb.click();
+    };
+    const blkBtn = body.querySelector("#sh-block");
+    if (blkBtn) blkBtn.onclick = async () => {
+      const targetUid = post.user_id || (post.author && post.author.id);
+      if (!state.user) { toast("سجّل دخولك أولاً لحظر الحساب"); closeSheet(); return; }
+      if (!targetUid || targetUid === state.user.id) { toast("لا يمكن حظر هذا الحساب"); closeSheet(); return; }
+      if (!confirm("تأكيد حظر هذا الحساب وإخفاء منشوراته؟")) return;
+      try {
+        await API.block(targetUid);
+        document.querySelectorAll(`.video-card[data-author-id="${targetUid}"]`).forEach((el) => el.remove());
+        card.remove();
+        toast("تم حظر الحساب وإخفاء منشوراته ✓");
+      } catch (e) {
+        toast("تعذّر حظر الحساب حالياً");
+      }
+      closeSheet();
     };
     body.querySelector("#sh-report").onclick = () => {
       closeSheet();

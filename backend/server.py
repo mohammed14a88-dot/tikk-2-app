@@ -514,6 +514,19 @@ class TikkHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
 
+        if path == "/api/me/blocks":
+            user = self._require_auth()
+            if not user:
+                return
+            with db_tx() as conn:
+                rows = conn.execute(
+                    """SELECT u.id, u.username, u.display_name, u.avatar_url, b.created_at
+                       FROM blocks b JOIN users u ON u.id = b.blocked_id
+                       WHERE b.blocker_id=? ORDER BY b.created_at DESC""",
+                    (user["id"],),
+                ).fetchall()
+            return self._send_json({"items": [dict(r) for r in rows]})
+
         if path == "/api/config/auth":
             return self._send_json({"google_client_id": GOOGLE_CLIENT_ID})
 
@@ -1154,6 +1167,25 @@ class TikkHandler(BaseHTTPRequestHandler):
         if path == "/api/auth/facebook":
             note = verify_oauth_placeholder_note("facebook")
             return self._send_json({"error": "Facebook sign-in is not configured yet", **note}, 501)
+
+        # Push Notification Device Token Registration (FCM)
+        if path == "/api/me/device-token":
+            user = self._require_auth()
+            if not user:
+                return
+            token_val = (body.get("token") or "").strip()
+            platform = (body.get("platform") or "android").strip().lower()[:20]
+            if not token_val or len(token_val) < 10:
+                return self._send_json({"error": "Invalid device token"}, 400)
+            with db_tx() as conn:
+                ts = now_ts()
+                conn.execute(
+                    """INSERT INTO device_tokens (id, user_id, token, platform, updated_at)
+                       VALUES (?, ?, ?, ?, ?)
+                       ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, platform=excluded.platform, updated_at=excluded.updated_at""",
+                    (new_id("dtok"), user["id"], token_val[:512], platform, ts),
+                )
+            return self._send_json({"ok": True, "platform": platform})
 
         # Upload Media (Base64)
         if path == "/api/upload":

@@ -67,6 +67,8 @@ window.TikkAPI = (() => {
     searchUsers: (q) => request(`/api/search/users?q=${encodeURIComponent(q || "")}`),
     follow: (uid) => request(`/api/users/${uid}/follow`, { method: "POST", body: "{}" }),
     block: (uid) => request(`/api/users/${uid}/block`, { method: "POST", body: "{}" }),
+    myBlocks: () => request("/api/me/blocks"),
+    registerDeviceToken: (token, platform = "android") => request("/api/me/device-token", { method: "POST", body: JSON.stringify({ token, platform }) }),
     supportTickets: () => request("/api/support/tickets/me"),
     createSupportTicket: (body) => request("/api/support/tickets", { method: "POST", body: JSON.stringify(body) }),
     report: (body) => request("/api/reports", { method: "POST", body: JSON.stringify(body) }),

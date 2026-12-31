@@ -22,4 +22,14 @@ services:
         sync: false
       - key: FACEBOOK_APP_SECRET
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: TIKK_DB_PATH
+        sync: false
+      - key: TIKK_UPLOADS_DIR
+        sync: false
+      - key: TIKK_PUBLIC_BASE_URL
+        value: https://tikk-2-app.onrender.com
+      - key: FCM_SERVER_KEY
+        sync: false
     healthCheckPath: /api/health
