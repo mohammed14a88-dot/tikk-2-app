@@ -53,8 +53,8 @@ jobs:
               const response = await SocialLogin.login({
                 provider: 'google',
                 options: {
-                  filterByAuthorizedAccounts: false,
-                  scopes: ['email', 'profile']
+                  style: 'standard',
+                  filterByAuthorizedAccounts: false
                 }
               });
               const idToken = response?.result?.idToken;
