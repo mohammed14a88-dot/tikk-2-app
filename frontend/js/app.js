@@ -1085,41 +1085,74 @@
       mainBox.style.display = "none";
       authBox.innerHTML = `
         <b>${t("login")} / ${t("register")}</b>
-        <input id="auth-email" type="email" placeholder="Email / البريد الإلكتروني" />
-        <input id="auth-username" placeholder="Username (for signup, e.g. ali_iq)" />
-        <input id="auth-pass" type="password" placeholder="Password (6+ chars)" />
+        <label for="auth-email">البريد الإلكتروني</label>
+        <input id="auth-email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" />
+        <label for="auth-username">اسم المستخدم (للحساب الجديد فقط)</label>
+        <input id="auth-username" type="text" autocomplete="username" maxlength="24" placeholder="مثال: ali_iq (3 إلى 24 حرفاً)" />
+        <label for="auth-pass">كلمة المرور</label>
+        <input id="auth-pass" type="password" autocomplete="current-password" placeholder="6 أحرف على الأقل" />
+        <div class="muted" style="font-size:12px;line-height:1.6;">لإنشاء حساب بالبريد: املأ الحقول الثلاثة. اسم المستخدم يقبل الحروف والأرقام والنقطة والشرطة السفلية.</div>
         <div class="grid-2">
-          <button class="btn" id="btn-login">${t("login")}</button>
-          <button class="btn-secondary" id="btn-register">${t("register")}</button>
+          <button type="button" class="btn" id="btn-login">${t("login")}</button>
+          <button type="button" class="btn-secondary" id="btn-register">إنشاء حساب بالبريد</button>
         </div>
         <div class="grid-2">
-          <button class="btn-secondary" id="btn-oauth-google">G ${t("googleLogin")}</button>
+          <button type="button" class="btn-secondary" id="btn-oauth-google">G ${t("googleLogin")}</button>
         </div>`;
+      const authErrorAr = (message) => ({
+        "Invalid email address": "يرجى إدخال بريد إلكتروني صحيح.",
+        "Password must be at least 6 characters": "كلمة المرور يجب أن تكون 6 أحرف على الأقل.",
+        "Username must be 3-24 chars (letters, numbers, dot, underscore)": "اسم المستخدم يجب أن يكون من 3 إلى 24 حرفاً، ويقبل الحروف والأرقام والنقطة والشرطة السفلية فقط.",
+        "Email already registered": "هذا البريد مسجل مسبقاً. استخدم تسجيل الدخول.",
+        "Username already taken": "اسم المستخدم محجوز. اختر اسماً آخر.",
+        "Invalid credentials": "البريد أو كلمة المرور غير صحيحة.",
+      }[message] || message || "حدث خطأ، حاول مرة أخرى.");
       $("#btn-login").onclick = async () => {
+        const button = $("#btn-login");
+        const email = $("#auth-email").value.trim();
+        const password = $("#auth-pass").value;
+        if (!email || !password) return toast("أدخل البريد الإلكتروني وكلمة المرور أولاً.");
+        button.disabled = true;
+        button.textContent = "جارٍ تسجيل الدخول...";
         try {
-          const res = await API.login({ email: $("#auth-email").value, password: $("#auth-pass").value });
+          const res = await API.login({ email, password });
           API.setToken(res.token);
           state.user = res.user;
-          toast("Welcome!");
+          toast("تم تسجيل الدخول بنجاح");
           renderProfile();
         } catch (err) {
-          toast(err.message);
+          toast(authErrorAr(err.message));
+        } finally {
+          if (button.isConnected) {
+            button.disabled = false;
+            button.textContent = t("login");
+          }
         }
       };
       $("#btn-register").onclick = async () => {
+        const button = $("#btn-register");
+        const email = $("#auth-email").value.trim();
+        const username = $("#auth-username").value.trim().toLowerCase();
+        const password = $("#auth-pass").value;
+        if (!email || !username || !password) return toast("لإنشاء حساب جديد، املأ البريد واسم المستخدم وكلمة المرور.");
+        if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) return toast("صيغة البريد الإلكتروني غير صحيحة.");
+        if (!/^[a-zA-Z0-9._]{3,24}$/.test(username)) return toast("اسم المستخدم يجب أن يكون 3-24 حرفاً إنجليزياً أو رقماً أو نقطة أو شرطة سفلية.");
+        if (password.length < 6) return toast("كلمة المرور يجب أن تكون 6 أحرف على الأقل.");
+        button.disabled = true;
+        button.textContent = "جارٍ إنشاء الحساب...";
         try {
-          const res = await API.register({
-            email: $("#auth-email").value,
-            username: $("#auth-username").value,
-            password: $("#auth-pass").value,
-            language: getLang(),
-          });
+          const res = await API.register({ email, username, password, language: getLang() });
           API.setToken(res.token);
           state.user = res.user;
-          toast("Account created!");
+          toast("تم إنشاء حسابك بنجاح");
           renderProfile();
         } catch (err) {
-          toast(err.message);
+          toast(authErrorAr(err.message));
+        } finally {
+          if (button.isConnected) {
+            button.disabled = false;
+            button.textContent = "إنشاء حساب بالبريد";
+          }
         }
       };
       (async () => {
