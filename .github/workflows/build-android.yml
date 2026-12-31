@@ -361,8 +361,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_SIGNED: ${{ steps.release_sign.outputs.signed }}
         run: |
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Tikk 2 Android" --notes "Android APK (debug build)."
-          cp android/app/build/outputs/apk/debug/app-debug.apk tikk-2.apk
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Tikk 2 Android" --notes "Android APK."
+          if [ "$RELEASE_SIGNED" = "true" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk tikk-2.apk
+            gh release edit android-latest --notes "Signed Android release APK."
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk tikk-2.apk
+            gh release edit android-latest --notes "Android debug APK."
+          fi
           gh release upload android-latest tikk-2.apk --clobber
           gh release edit android-latest --latest
