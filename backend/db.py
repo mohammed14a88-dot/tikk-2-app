@@ -263,6 +263,13 @@ CREATE TABLE IF NOT EXISTS ads (
 );
 
 
+CREATE TABLE IF NOT EXISTS support_tickets (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL, category TEXT NOT NULL, subject TEXT NOT NULL,
+ message TEXT NOT NULL, status TEXT DEFAULT 'open' CHECK(status IN ('open','in_progress','resolved','closed')),
+ created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_support_tickets_user ON support_tickets(user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS appeals (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
