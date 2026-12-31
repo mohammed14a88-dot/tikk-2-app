@@ -11,6 +11,12 @@
     main{width:min(900px,calc(100% - 28px));margin:32px auto;background:#fff;border:1px solid var(--line);border-radius:20px;padding:clamp(22px,5vw,48px);box-shadow:0 12px 40px #1720330a}
     h1{font-size:clamp(26px,4vw,36px);line-height:1.3;margin:0 0 8px}h2{font-size:20px;margin:28px 0 8px;color:#172b58}
     p,li{color:#344054}small,.muted{color:var(--muted)}a{color:var(--brand);overflow-wrap:anywhere}
+    .language-tools{margin:18px 0 28px;padding:16px;background:#f2f5ff;border:1px solid #dfe6ff;border-radius:14px}
+    .language-tools label{display:block;font-weight:700;margin-bottom:8px}
+    .language-row{display:flex;gap:10px;flex-wrap:wrap}
+    .language-row select,.language-row button{font:inherit;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff;color:#172033}
+    .language-row button{background:var(--brand);border-color:var(--brand);color:white;font-weight:700;cursor:pointer}
+    .language-note{font-size:13px;margin:8px 0 0;color:var(--muted)}
     .brand{display:inline-block;color:var(--brand);font-weight:800;letter-spacing:.3px;margin-bottom:12px}
     .lang{direction:ltr;text-align:left;border-top:1px solid var(--line);margin-top:42px;padding-top:28px}
     footer{border-top:1px solid var(--line);margin-top:30px;padding-top:18px;color:var(--muted);font-size:14px}
@@ -19,6 +25,18 @@
 <body>
 <main>
   <div class="brand">TIKK-2 • تكك 2</div>
+  <div class="language-tools" aria-label="اختيار لغة سياسة الخصوصية">
+    <label for="policy-language">🌍 اختر لغة السياسة / Choose policy language</label>
+    <div class="language-row">
+      <select id="policy-language">
+        <option value="ar">العربية</option><option value="en">English</option>
+        <option value="ku">کوردی (سۆرانی)</option><option value="tr">Türkçe</option><option value="fa">فارسی</option>
+        <option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="it">Italiano</option><option value="pt">Português</option><option value="nl">Nederlands</option><option value="sv">Svenska</option><option value="no">Norsk</option><option value="da">Dansk</option><option value="fi">Suomi</option><option value="pl">Polski</option><option value="cs">Čeština</option><option value="ro">Română</option><option value="el">Ελληνικά</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="hi">हिन्दी</option><option value="ur">اردو</option><option value="bn">বাংলা</option><option value="id">Bahasa Indonesia</option><option value="ms">Bahasa Melayu</option><option value="th">ไทย</option><option value="vi">Tiếng Việt</option><option value="zh-CN">简体中文</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="sw">Kiswahili</option>
+      </select>
+      <button id="translate-policy" type="button">ترجمة الصفحة</button>
+    </div>
+    <p class="language-note">تُفتح ترجمة آلية للصفحة باللغة المختارة. النص العربي والإنجليزي الأصليان متاحان أدناه.</p>
+  </div>
   <h1>سياسة الخصوصية</h1>
   <p class="muted">آخر تحديث: 31 ديسمبر 2026</p>
   <p>توضح هذه السياسة كيفية تعامل تطبيق تكك 2 (Tikk-2) مع المعلومات عند استخدامك لخدماته الاجتماعية، بما فيها نشر الفيديوهات والصور والتعليقات والرسائل والبث المباشر.</p>
@@ -85,6 +103,6 @@
     <p>Updates will be posted on this page with a revised date. For privacy questions or data requests, email <a href="mailto:mohammed88abadi@gmail.com">mohammed88abadi@gmail.com</a>.</p>
   </section>
   <footer>© 2026 Tikk-2. جميع الحقوق محفوظة.</footer>
-</main>
+</main>\n<script>\n(function(){const select=document.getElementById("policy-language");const button=document.getElementById("translate-policy");button.addEventListener("click",function(){const lang=select.value;if(lang==="ar"){location.href=location.pathname+location.search;return;}const target="https://translate.google.com/translate?sl=auto&tl="+encodeURIComponent(lang)+"&u="+encodeURIComponent(location.href);window.open(target,"_blank","noopener");});})();\n</script>
 </body>
 </html>
