@@ -1135,6 +1135,26 @@
             showError("تسجيل Google غير مهيأ — إعادة المحاولة");
             return;
           }
+          if (window.TikkNativeGoogle?.isNative()) {
+            button.textContent = "المتابعة باستخدام Google";
+            button.onclick = async () => {
+              const originalText = button.textContent;
+              button.disabled = true;
+              button.textContent = "جارٍ الاتصال بـ Google...";
+              try {
+                const credential = await window.TikkNativeGoogle.signIn(cfg.google_client_id);
+                await window.tikkGoogleCredential({ credential });
+              } catch (err) {
+                toast(err.message || "تعذر تسجيل الدخول باستخدام Google");
+              } finally {
+                if (button.isConnected) {
+                  button.disabled = false;
+                  button.textContent = originalText;
+                }
+              }
+            };
+            return;
+          }
           let attempts = 0;
           while (!window.google?.accounts?.id && attempts++ < 50) {
             await new Promise(resolve => setTimeout(resolve, 200));
