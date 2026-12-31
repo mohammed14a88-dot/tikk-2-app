@@ -294,10 +294,10 @@ jobs:
                   }
               }
           """
+          if "signingConfig signingConfigs.release" not in txt:
+              txt = re.sub(r"(buildTypes\s*\{[\s\S]*?release\s*\{)", "\\1\n            signingConfig signingConfigs.release", txt, count=1)
           if "signingConfigs {" not in txt:
               txt = re.sub(r"(buildTypes\s*\{)", block + "\n    \\1", txt, count=1)
-          if "signingConfig signingConfigs.release" not in txt:
-              txt = re.sub(r"(release\s*\{)", "\\1\n            signingConfig signingConfigs.release", txt, count=1)
           gradle.write_text(txt, encoding="utf-8")
           print("Configured signed release build in android/app/build.gradle")
           PY
