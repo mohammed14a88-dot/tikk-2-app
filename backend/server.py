@@ -5,6 +5,10 @@ import queue
 import re
 import secrets
 import threading
+import hashlib
+import hmac
+import time
+import urllib.request
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,7 +16,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .auth import create_token, hash_password, verify_google_credential, verify_oauth_placeholder_note, verify_password, verify_token
-from .config import ALLOWED_MEDIA_EXTS, BASE_DIR, GOOGLE_CLIENT_ID, HOST, MAX_UPLOAD_BYTES, PORT, UPLOADS_DIR
+from .config import ALLOWED_MEDIA_EXTS, BASE_DIR, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, HOST, MAX_UPLOAD_BYTES, PORT, PUBLIC_BASE_URL, SECRET_KEY, UPLOADS_DIR
 from .db import db_tx, ensure_wallets_and_gifts, init_db, new_id, now_ts
 from .global_content import ensure_starter_content, sync_from_pexels, sync_from_pixabay
 from .moderation import PRIORITY_ORDER, REPORT_CATEGORIES, classify_report_priority, get_engine_status, screen_content
@@ -37,6 +41,38 @@ _room_signals: Dict[str, List[dict]] = {}
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._]{3,24}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+def _sign_oauth_state(source: str = "web") -> str:
+    ts = str(int(time.time()))
+    nonce = secrets.token_urlsafe(12)
+    payload = f"{source}:{ts}:{nonce}"
+    sig = hmac.new(SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    return f"{payload}:{sig}"
+
+
+def _verify_oauth_state(state: str, max_age: int = 900) -> Optional[str]:
+    try:
+        parts = state.split(":")
+        if len(parts) != 4:
+            return None
+        source, ts_s, nonce, sig = parts
+        payload = f"{source}:{ts_s}:{nonce}"
+        expected = hmac.new(SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+        if not hmac.compare_digest(sig, expected):
+            return None
+        if abs(int(time.time()) - int(ts_s)) > max_age:
+            return None
+        return source
+    except Exception:
+        return None
+
+
+def _google_redirect_uri(handler) -> str:
+    if PUBLIC_BASE_URL:
+        return f"{PUBLIC_BASE_URL}/api/auth/google/callback"
+    host = handler.headers.get("X-Forwarded-Host") or handler.headers.get("Host") or "tikk-2-app.onrender.com"
+    proto = handler.headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("localhost", "127.")) else "https")
+    return f"{proto}://{host}/api/auth/google/callback"
 
 
 def _broadcast_room(room_id: str, event_type: str, payload: dict):
@@ -336,6 +372,144 @@ class TikkHandler(BaseHTTPRequestHandler):
                     "extensible": True,
                 }
             )
+
+
+        # Server-side Google OAuth 2.0 Start (works on Web & Android Chrome Custom Tab)
+        if path == "/api/auth/google/start":
+            if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+                self.send_response(302)
+                self.send_header("Location", "/?oauth_error=not_configured")
+                self.end_headers()
+                return
+            source = (qs.get("source", ["web"])[0] or "web").strip().lower()
+            if source not in ("web", "apk"):
+                source = "web"
+            state = _sign_oauth_state(source)
+            params = urllib.parse.urlencode(
+                {
+                    "client_id": GOOGLE_CLIENT_ID,
+                    "redirect_uri": _google_redirect_uri(self),
+                    "response_type": "code",
+                    "scope": "openid email profile",
+                    "access_type": "online",
+                    "prompt": "select_account",
+                    "state": state,
+                }
+            )
+            self.send_response(302)
+            self.send_header("Location", f"https://accounts.google.com/o/oauth2/v2/auth?{params}")
+            self.end_headers()
+            return
+
+        # Server-side Google OAuth 2.0 Callback
+        if path == "/api/auth/google/callback":
+            err = (qs.get("error", [""])[0] or "").strip()
+            code = (qs.get("code", [""])[0] or "").strip()
+            state_raw = (qs.get("state", [""])[0] or "").strip()
+            if err or not code:
+                self.send_response(302)
+                self.send_header("Location", f"/?oauth_error={urllib.parse.quote(err or 'cancelled')}")
+                self.end_headers()
+                return
+            source = _verify_oauth_state(state_raw)
+            if not source:
+                self.send_response(302)
+                self.send_header("Location", "/?oauth_error=invalid_state")
+                self.end_headers()
+                return
+            if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+                self.send_response(302)
+                self.send_header("Location", "/?oauth_error=not_configured")
+                self.end_headers()
+                return
+            try:
+                token_data = urllib.parse.urlencode(
+                    {
+                        "code": code,
+                        "client_id": GOOGLE_CLIENT_ID,
+                        "client_secret": GOOGLE_CLIENT_SECRET,
+                        "redirect_uri": _google_redirect_uri(self),
+                        "grant_type": "authorization_code",
+                    }
+                ).encode("utf-8")
+                tok_req = urllib.request.Request(
+                    "https://oauth2.googleapis.com/token",
+                    data=token_data,
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(tok_req, timeout=15) as resp:
+                    tok_json = json.loads(resp.read().decode("utf-8"))
+                access_token = tok_json.get("access_token") or ""
+                if not access_token:
+                    raise ValueError("Missing access_token")
+
+                ui_req = urllib.request.Request(
+                    "https://openidconnect.googleapis.com/v1/userinfo",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                )
+                with urllib.request.urlopen(ui_req, timeout=15) as resp:
+                    info = json.loads(resp.read().decode("utf-8"))
+                email = (info.get("email") or "").strip().lower()
+                if not email or not EMAIL_RE.match(email):
+                    raise ValueError("Invalid Google email")
+                display_name = (info.get("name") or email.split("@", 1)[0]).strip()[:40]
+                avatar_url = (info.get("picture") or "")[:1000]
+                base_username = re.sub(r"[^a-zA-Z0-9._]", "_", email.split("@", 1)[0]).strip("._")[:20] or "google_user"
+
+                with db_tx() as conn:
+                    row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+                    if row and row["is_banned"]:
+                        self.send_response(302)
+                        self.send_header("Location", "/?oauth_error=account_banned")
+                        self.end_headers()
+                        return
+                    if not row:
+                        username = base_username
+                        suffix = 1
+                        while conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+                            username = f"{base_username[:19]}{suffix}"
+                            suffix += 1
+                        uid, ts = new_id("usr"), now_ts()
+                        conn.execute(
+                            """INSERT INTO users
+                            (id, username, email, password_hash, display_name, avatar_url, auth_provider, country, language, created_at, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, 'google', 'IQ', 'ar', ?, ?)""",
+                            (uid, username, email, hash_password(secrets.token_urlsafe(32)), display_name, avatar_url, ts, ts),
+                        )
+                        row = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+                    app_token = create_token(row["id"], row["username"], row["role"])
+
+                if source == "apk":
+                    deep_link = f"tikk2://oauth?token={urllib.parse.quote(app_token)}"
+                    html_body = (
+                        "<!doctype html><html dir='rtl' lang='ar'><head><meta charset='utf-8'>"
+                        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        "<title>تم تسجيل الدخول - تكك 2</title>"
+                        "<style>body{background:#0b0c10;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:24px}"
+                        ".box{max-width:340px}.btn{display:inline-block;margin-top:20px;padding:14px 26px;background:#fe2c55;color:#fff;text-decoration:none;border-radius:999px;font-weight:700;font-size:16px}</style>"
+                        f"<script>setTimeout(function(){{window.location.href='{deep_link}';}},250);</script>"
+                        "</head><body><div class='box'><h2>تم تسجيل الدخول بنجاح ✅</h2>"
+                        "<p>اضغط الزر للعودة إلى تطبيق تكك 2</p>"
+                        f"<a class='btn' href='{deep_link}'>فتح تطبيق تكك 2</a></div></body></html>"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(html_body)))
+                    self.end_headers()
+                    self.wfile.write(html_body)
+                    return
+
+                self.send_response(302)
+                self.send_header("Location", f"/?oauth_token={urllib.parse.quote(app_token)}#profile")
+                self.end_headers()
+                return
+            except Exception as exc:
+                msg = urllib.parse.quote(str(exc)[:80])
+                self.send_response(302)
+                self.send_header("Location", f"/?oauth_error=google_exchange_failed&detail={msg}")
+                self.end_headers()
+                return
 
         if path == "/api/config/auth":
             return self._send_json({"google_client_id": GOOGLE_CLIENT_ID})

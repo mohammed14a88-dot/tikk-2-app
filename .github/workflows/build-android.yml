@@ -31,15 +31,35 @@ jobs:
         run: |
           if [ ! -f package.json ]; then npm init -y; fi
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npm install @capgo/capacitor-social-login
+          npm install @capgo/capacitor-social-login @capacitor/browser @capacitor/app
           npm install --save-dev esbuild
           cat > frontend/js/google-native-entry.js <<'JS'
           import { Capacitor } from '@capacitor/core';
           import { SocialLogin } from '@capgo/capacitor-social-login';
+          import { Browser } from '@capacitor/browser';
+          import { App } from '@capacitor/app';
+
+          if (Capacitor.isNativePlatform()) {
+            App.addListener('appUrlOpen', async (event) => {
+              try {
+                const u = new URL(event.url);
+                if (u.protocol === 'tikk2:' && u.hostname === 'oauth') {
+                  await Browser.close().catch(() => {});
+                  const tok = u.searchParams.get('token');
+                  if (tok && window.tikkApplyOAuthToken) {
+                    await window.tikkApplyOAuthToken(tok);
+                  }
+                }
+              } catch (_) {}
+            });
+          }
 
           let initialized = false;
           window.TikkNativeGoogle = {
             isNative: () => Capacitor.isNativePlatform(),
+            openBrowserOAuth: async (url) => {
+              await Browser.open({ url });
+            },
             signIn: async (webClientId) => {
               if (!Capacitor.isNativePlatform()) {
                 throw new Error('تسجيل Google الأصلي متاح داخل تطبيق Android فقط');
@@ -178,6 +198,27 @@ jobs:
           print("Generated Android launcher icons")
           '
           fi
+
+
+      - name: Register tikk2://oauth deep link for Google OAuth fallback
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          mf = Path("android/app/src/main/AndroidManifest.xml")
+          xml = mf.read_text(encoding="utf-8")
+          if 'android:scheme="tikk2"' not in xml:
+              flt = (
+                  '            <intent-filter>\n'
+                  '                <action android:name="android.intent.action.VIEW" />\n'
+                  '                <category android:name="android.intent.category.DEFAULT" />\n'
+                  '                <category android:name="android.intent.category.BROWSABLE" />\n'
+                  '                <data android:scheme="tikk2" android:host="oauth" />\n'
+                  '            </intent-filter>\n'
+              )
+              xml = xml.replace("</activity>", flt + "        </activity>", 1)
+              mf.write_text(xml, encoding="utf-8")
+              print("Registered tikk2://oauth deep link in AndroidManifest.xml")
+          PY
 
       - name: Keep Android back navigation inside Tikk
         run: |

@@ -1178,7 +1178,13 @@
                 const credential = await window.TikkNativeGoogle.signIn(cfg.google_client_id);
                 await window.tikkGoogleCredential({ credential });
               } catch (err) {
-                toast(err.message || "تعذر تسجيل الدخول باستخدام Google");
+                const startUrl = API.apiUrl("/api/auth/google/start?source=apk");
+                if (window.TikkNativeGoogle?.openBrowserOAuth) {
+                  toast("جارٍ فتح تسجيل الدخول الآمن عبر المتصفح...");
+                  await window.TikkNativeGoogle.openBrowserOAuth(startUrl);
+                } else {
+                  window.location.href = startUrl;
+                }
               } finally {
                 if (button.isConnected) {
                   button.disabled = false;
@@ -1605,8 +1611,40 @@
   }
 
   // ---- BOOT ----
+  window.tikkApplyOAuthToken = async (tok) => {
+    if (!tok) return;
+    try {
+      API.setToken(tok);
+      const res = await API.me();
+      state.user = res.user;
+      renderProfile();
+      toast("تم تسجيل الدخول بحساب Google بنجاح!");
+    } catch (e) {
+      API.setToken("");
+      toast("تعذّر إكمال جلسة Google، حاول مرة ثانية");
+    }
+  };
+
   async function boot() {
     applyI18n();
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const oauthTok = sp.get("oauth_token");
+      const oauthErr = sp.get("oauth_error");
+      if (oauthTok) {
+        API.setToken(oauthTok);
+        sp.delete("oauth_token");
+        const cleanQs = sp.toString();
+        window.history.replaceState({}, "", window.location.pathname + (cleanQs ? "?" + cleanQs : "") + window.location.hash);
+        setTimeout(() => toast("تم تسجيل الدخول بحساب Google بنجاح!"), 350);
+      } else if (oauthErr) {
+        sp.delete("oauth_error");
+        sp.delete("detail");
+        const cleanQs = sp.toString();
+        window.history.replaceState({}, "", window.location.pathname + (cleanQs ? "?" + cleanQs : "") + window.location.hash);
+        setTimeout(() => toast(oauthErr === "account_banned" ? "هذا الحساب محظور" : "تعذّر تسجيل الدخول بـ Google، حاول مرة ثانية"), 350);
+      }
+    } catch (_) {}
     if (API.getToken()) {
       try {
         const res = await API.me();
