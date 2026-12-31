@@ -234,6 +234,109 @@ window.TikkSettings = (() => {
     };
   }
 
+
+  function helpEscape(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function(c) {
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+
+  function renderHelpCenter(user, toast) {
+    const cats = [
+      ["account","👤","الحساب وتسجيل الدخول","إنشاء الحساب واستعادته"],
+      ["videos","🎬","الفيديوهات والنشر","التصوير والرفع والنشر"],
+      ["live","🔴","البث المباشر والهدايا","بدء البث وإرسال الهدايا"],
+      ["privacy","🛡️","الخصوصية والأمان","الحظر والإبلاغ"],
+      ["notifications","🔔","الإشعارات والرسائل","التنبيهات والمحادثات"],
+      ["troubleshooting","🔧","حل المشكلات","الأعطال والتحميل"]
+    ];
+    const faqs = [
+      ["account","كيف أنشئ حساباً أو أسجل الدخول؟","افتح الملف الشخصي ثم اختر إنشاء حساب أو تسجيل الدخول. يمكنك استخدام البريد الإلكتروني أو متابعة Google. إذا تعذر الدخول، تحقق من الإنترنت وحدّث التطبيق."],
+      ["account","كيف أغيّر اسم المستخدم أو معلوماتي؟","افتح الملف الشخصي ثم تعديل الملف الشخصي. غيّر المعلومات المتاحة واحفظها. قد لا يتوفر اسم مستخدم يستخدمه حساب آخر."],
+      ["account","ماذا أفعل إذا نسيت كلمة المرور؟","استخدم خيار استعادة كلمة المرور إن ظهر في شاشة الدخول. إذا لم يظهر، أرسل طلباً للدعم مع بريد الحساب، ولا ترسل كلمة المرور."],
+      ["videos","كيف أنشر فيديو؟","اضغط زر + أسفل الشاشة، صوّر فيديو أو اختر مقطعاً من الاستوديو، أضف الوصف والخيارات ثم اضغط نشر."],
+      ["videos","لماذا لا يتم رفع الفيديو؟","تحقق من الإنترنت ومساحة الهاتف وأذونات الصور والفيديو. جرّب مقطعاً أقصر ولا تغلق التطبيق أثناء الرفع."],
+      ["videos","كيف أجعل الفيديو خاصاً؟","قبل النشر اختر إعداد الخصوصية المتاح. ويمكنك إدارة خصوصية الحساب من الإعدادات ثم الخصوصية."],
+      ["live","كيف أبدأ بثاً مباشراً؟","اختر LIVE من شاشة الإنشاء، اكتب عنواناً واسمح للكاميرا والميكروفون ثم ابدأ البث. قد لا يظهر الخيار لبعض الحسابات حالياً."],
+      ["live","كيف أرسل هدية أثناء البث؟","ادخل غرفة بث واضغط زر 🎁 واختر الهدية. العملات المعروضة حالياً تجريبية داخل التطبيق وليست رصيداً نقدياً قابلاً للسحب."],
+      ["live","لماذا لا تعمل الكاميرا أو الميكروفون؟","من إعدادات الهاتف افتح التطبيقات ثم Tikk-2 ثم الأذونات، واسمح بالكاميرا والميكروفون ثم أعد فتح التطبيق."],
+      ["privacy","كيف أجعل حسابي خاصاً؟","من الملف الشخصي افتح الإعدادات ثم الخصوصية وفعّل الحساب الخاص."],
+      ["privacy","كيف أحظر مستخدماً أو أبلغ عنه؟","افتح ملف المستخدم أو قائمة خيارات المحتوى، واختر حظر أو إبلاغ واتبع التعليمات."],
+      ["privacy","كيف أحذف حسابي وبياناتي؟","افتح الإعدادات ثم الحساب واختر حذف الحساب وجميع البيانات إذا كان الخيار ظاهراً، واقرأ التأكيد قبل الإتمام."],
+      ["notifications","كيف أتحكم بالإشعارات؟","من الإعدادات افتح الإشعارات وحدد التنبيهات التي تريدها. تحقق أيضاً من إعدادات إشعارات التطبيق في الهاتف."],
+      ["troubleshooting","التطبيق لا يفتح أو تظهر شاشة بيضاء، ماذا أفعل؟","تحقق من الإنترنت، أغلق التطبيق وافتحه، وثبّت آخر تحديث. إذا استمرت المشكلة أرسل نوع الهاتف ووصف ما يظهر إلى الدعم."],
+      ["troubleshooting","كيف أتواصل مع فريق الدعم؟","سجّل الدخول، افتح مركز المساعدة، ثم املأ نموذج تواصل مع الدعم. ستجد طلباتك السابقة وحالتها في أسفل الصفحة."]
+    ];
+    const catHtml = cats.map(function(c){return '<button type="button" class="help-cat" data-help-cat="'+c[0]+'"><span>'+c[1]+'</span><b>'+c[2]+'</b><small>'+c[3]+'</small><i>‹</i></button>';}).join("");
+    const faqHtml = faqs.map(function(f){return '<details class="help-faq" data-help-item data-help-category="'+f[0]+'"><summary>'+f[1]+'</summary><div>'+f[2]+'</div></details>';}).join("");
+    const contactHtml = user ? '<div class="help-panel"><label for="help-ticket-category">نوع المشكلة</label><select id="help-ticket-category"><option value="account">الحساب وتسجيل الدخول</option><option value="videos">الفيديوهات والنشر</option><option value="live">البث المباشر والهدايا</option><option value="privacy">الخصوصية والأمان</option><option value="payments">الرصيد والهدايا</option><option value="technical">مشكلة تقنية أخرى</option></select><label for="help-ticket-subject">عنوان المشكلة</label><input id="help-ticket-subject" maxlength="120" placeholder="مثلاً: لا أستطيع تسجيل الدخول"><label for="help-ticket-message">اشرح المشكلة بالتفصيل</label><textarea id="help-ticket-message" maxlength="3000" placeholder="اكتب ما حدث والخطوات التي جرّبتها..."></textarea><button type="button" class="help-primary" id="help-ticket-submit">إرسال طلب المساعدة</button></div><div class="help-section-title">طلباتي السابقة</div><div id="help-my-tickets" class="help-panel"><div class="help-empty">جارٍ تحميل الطلبات...</div></div>' : '<div class="help-panel">سجّل الدخول حتى تتمكن من إرسال طلب دعم ومتابعته.</div>';
+    const html = '<style>'+
+      '.help-wrap{display:flex;flex-direction:column;gap:14px;padding:4px 2px 24px}'+
+      '.help-hero{border-radius:18px;padding:20px 16px;background:linear-gradient(135deg,#171923,#30364b);color:#fff}'+
+      '.help-hero h3{margin:0 0 7px;font-size:20px}.help-hero p{margin:0;color:#d7dbea;font-size:13px}'+
+      '.help-search{width:100%;box-sizing:border-box;border:1px solid #d8dce5;border-radius:13px;padding:14px;font:inherit;background:var(--card,#fff);color:inherit}'+
+      '.help-section-title{font-weight:800;font-size:15px;margin:4px 0}.help-cats{display:grid;grid-template-columns:1fr 1fr;gap:9px}'+
+      '.help-cat{position:relative;text-align:right;border:1px solid #e5e7eb;background:var(--card,#fff);color:inherit;border-radius:14px;padding:13px;display:flex;flex-direction:column;gap:6px;min-height:100px;font:inherit}'+
+      '.help-cat span{font-size:23px}.help-cat b{font-size:13px}.help-cat small{font-size:11px;color:#778092}.help-cat i{position:absolute;left:12px;top:40%;font-style:normal;font-size:22px}.help-cat.active{border:2px solid #fe2c55;background:rgba(254,44,85,.06)}'+
+      '.help-faq{border-bottom:1px solid #e8eaf0;padding:13px 4px}.help-faq summary{font-weight:700;cursor:pointer;list-style:none;padding-left:20px;position:relative}.help-faq summary:after{content:"＋";position:absolute;left:0;top:0;color:#fe2c55}.help-faq[open] summary:after{content:"−"}.help-faq div{padding:10px 2px 2px;color:#687080;line-height:1.8;font-size:13px}'+
+      '.help-panel{background:var(--card,#fff);border:1px solid #e7e9ef;border-radius:15px;padding:14px}.help-panel input,.help-panel textarea,.help-panel select{width:100%;box-sizing:border-box;border:1px solid #d8dce5;border-radius:10px;padding:12px;margin:6px 0 12px;font:inherit;background:var(--card,#fff);color:inherit}.help-panel textarea{min-height:110px;resize:vertical}.help-primary{width:100%;border:0;border-radius:11px;background:#fe2c55;color:#fff;font:inherit;font-weight:800;padding:13px}.help-ticket{padding:12px;border:1px solid #e8eaf0;border-radius:12px;margin:8px 0}.help-ticket small{display:block;color:#778092;margin-top:5px}.help-empty{color:#778092;text-align:center;padding:18px;font-size:13px}</style>'+
+      '<div class="help-wrap"><div class="help-hero"><h3>أهلاً بك في مركز مساعدة Tikk-2 👋</h3><p>ابحث عن إجابة أو اختر موضوعاً، وإذا لم تجد الحل تواصل مع فريق الدعم.</p></div>'+
+      '<input id="help-search" class="help-search" type="search" placeholder="🔎 ابحث عن سؤال أو مشكلة..." aria-label="ابحث في مركز المساعدة">'+
+      '<div class="help-section-title">استكشف حسب الموضوع</div><div class="help-cats" id="help-categories">'+catHtml+'</div>'+
+      '<div class="help-section-title" id="help-faq-heading">الأسئلة الشائعة</div><div class="help-panel" id="help-faq-list">'+faqHtml+'<div class="help-empty" id="help-no-results" style="display:none">لا توجد نتائج. جرّب كلمات أخرى أو تواصل مع الدعم.</div></div>'+
+      '<div class="help-section-title">تواصل مع الدعم</div>'+contactHtml+'<div class="help-empty">Tikk-2 • نحن هنا لمساعدتك</div></div>';
+    openSub("مركز المساعدة", html);
+    const root = document.getElementById("st-sub-content");
+    const items = Array.from(root.querySelectorAll("[data-help-item]"));
+    const search = document.getElementById("help-search");
+    let active = "";
+    function filterFaq() {
+      const term = (search.value || "").trim().toLowerCase();
+      let count = 0;
+      items.forEach(function(el) {
+        const show = (!active || el.dataset.helpCategory === active) && (!term || el.textContent.toLowerCase().includes(term));
+        el.style.display = show ? "" : "none";
+        if (show) count++;
+      });
+      document.getElementById("help-no-results").style.display = count ? "none" : "block";
+    }
+    search.addEventListener("input", filterFaq);
+    root.querySelectorAll("[data-help-cat]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        active = active === btn.dataset.helpCat ? "" : btn.dataset.helpCat;
+        root.querySelectorAll("[data-help-cat]").forEach(function(b){b.classList.toggle("active",b.dataset.helpCat===active);});
+        document.getElementById("help-faq-heading").textContent = active ? cats.find(function(c){return c[0]===active;})[2] : "الأسئلة الشائعة";
+        filterFaq();
+      });
+    });
+    if (!user) return;
+    const list = document.getElementById("help-my-tickets");
+    const statuses = {open:"قيد المراجعة",in_progress:"جارٍ العمل عليها",resolved:"تم الحل",closed:"مغلقة"};
+    async function loadTickets() {
+      try {
+        const res = await window.TikkAPI.supportTickets();
+        list.innerHTML = res.items.length ? res.items.map(function(t){return '<div class="help-ticket"><b>'+helpEscape(t.subject)+'</b><small>'+helpEscape(t.category)+' • '+(statuses[t.status]||"قيد المراجعة")+' • '+new Date(t.created_at*1000).toLocaleDateString("ar-IQ")+'</small><div style="font-size:12px;margin-top:7px;white-space:pre-wrap">'+helpEscape(t.message)+'</div></div>';}).join("") : '<div class="help-empty">لا توجد طلبات سابقة.</div>';
+      } catch (_) { list.innerHTML = '<div class="help-empty">تعذر تحميل الطلبات حالياً.</div>'; }
+    }
+    document.getElementById("help-ticket-submit").onclick = async function() {
+      const btn = document.getElementById("help-ticket-submit");
+      const subject = document.getElementById("help-ticket-subject").value.trim();
+      const message = document.getElementById("help-ticket-message").value.trim();
+      const category = document.getElementById("help-ticket-category").value;
+      if (subject.length < 4 || message.length < 10) return toast("اكتب عنواناً واضحاً وتفاصيل لا تقل عن 10 أحرف");
+      btn.disabled = true; btn.textContent = "جارٍ إرسال الطلب...";
+      try {
+        const res = await window.TikkAPI.createSupportTicket({category:category,subject:subject,message:message});
+        toast(res.message || "تم إرسال طلب المساعدة");
+        document.getElementById("help-ticket-subject").value = "";
+        document.getElementById("help-ticket-message").value = "";
+        await loadTickets();
+      } catch (err) { toast(err.message || "تعذر إرسال الطلب، حاول مجدداً"); }
+      finally { btn.disabled = false; btn.textContent = "إرسال طلب المساعدة"; }
+    };
+    loadTickets();
+  }
+
   async function handleAction(action, main, act) {
     const user = ctxRef.getUser ? ctxRef.getUser() : null;
     const toast = (m) => ctxRef.toast && ctxRef.toast(m);
@@ -553,7 +656,7 @@ window.TikkSettings = (() => {
       return;
     }
 
-    if (action === "help") return openSub("مركز المساعدة", `<div class="st-card"><div class="st-panel-body"><b>تكك 2 – Tikk 2</b><span>• لتسجيل فيديو: اضغط زر <b>+</b> بالأسفل.</span><span>• لبدء بث مباشر وإرسال الهدايا: اضغط زر <b>بث مباشر</b> أعلى الرئيسية.</span><span>• لإدارة الإعلانات والمبدعين: افتح <b>/admin</b>.</span></div></div>`);
+    if (action === "help") return renderHelpCenter(user, toast);
     if (action === "privacy_center") return openSub("مركز الخصوصية", `<div class="st-card"><div class="st-panel-body">نلتزم بسياسة خصوصية Google Play: يمكنك جعل حسابك خاصاً، حظر أي مستخدم، أو حذف حسابك وجميع بياناتك نهائياً من قائمة «الحساب».</div></div>`);
     if (action === "terms") return openSub("الشروط والسياسات", `<div class="st-card"><div class="st-panel-body">يُمنع المحتوى المخالف لحقوق النشر أو خطاب الكراهية. تُستخدم واجهات API الرسمية المرخّصة (Pexels / Pixabay) أو محتوى المستخدمين الأصلي فقط.</div></div>`);
 
