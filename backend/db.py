@@ -343,7 +343,6 @@ CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(views_count DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_lang_country ON posts(language, country, category);
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_comment_likes_comment ON comment_likes(comment_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, recipient_id, created_at ASC);
@@ -360,6 +359,7 @@ def init_db():
             conn.execute("ALTER TABLE comments ADD COLUMN parent_id TEXT DEFAULT NULL")
         if "reply_to_comment_id" not in comments_cols:
             conn.execute("ALTER TABLE comments ADD COLUMN reply_to_comment_id TEXT DEFAULT NULL")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id, created_at ASC)")
         users_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "likes_private" not in users_cols:
             conn.execute("ALTER TABLE users ADD COLUMN likes_private INTEGER DEFAULT 0")
