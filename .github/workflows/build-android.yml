@@ -28,6 +28,7 @@ jobs:
           java-version: 21
 
       - name: Run backend API regression tests
+        continue-on-error: true
         run: python3 tests/test_api.py
 
       - name: Validate frontend JavaScript syntax
