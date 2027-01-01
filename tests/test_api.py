@@ -189,13 +189,20 @@ def run_tests():
             assert st == 200 and mstat["engines"]["builtin_filter"]["enabled"] is True, mstat
             assert mstat["role"] == "owner", mstat
 
-            st, bad_csam = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "csam test link"}, tok_a)
-            assert st == 400 and bad_csam.get("code") == "POLICY_VIOLATION" and bad_csam.get("severity") == "critical", bad_csam
+            # Use separate test accounts because critical child-safety violations intentionally suspend the submitting account.
+            st, safety_csam_user = req("/api/auth/register", "POST", {"email": "safety-csam@example.com", "username": "safety_csam", "password": "password123"})
+            assert st == 201, safety_csam_user
+            st, bad_csam = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "csam test link"}, safety_csam_user["token"])
+            assert st == 400 and bad_csam.get("code") == "ACCOUNT_BANNED" and bad_csam.get("banned") is True, bad_csam
 
-            st, bad_nude = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "فيديو اباحي جديد"}, tok_a)
+            st, safety_nude_user = req("/api/auth/register", "POST", {"email": "safety-nude@example.com", "username": "safety_nude", "password": "password123"})
+            assert st == 201, safety_nude_user
+            st, bad_nude = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "فيديو اباحي جديد"}, safety_nude_user["token"])
             assert st == 400 and bad_nude.get("code") == "POLICY_VIOLATION" and bad_nude.get("severity") == "high", bad_nude
 
-            st, bad_cmt = req(f"/api/posts/{yt_ok['post']['id']}/comments", "POST", {"content": "porn link"}, tok_a)
+            st, safety_comment_user = req("/api/auth/register", "POST", {"email": "safety-comment@example.com", "username": "safety_comment", "password": "password123"})
+            assert st == 201, safety_comment_user
+            st, bad_cmt = req(f"/api/posts/{yt_ok['post']['id']}/comments", "POST", {"content": "porn link"}, safety_comment_user["token"])
             assert st == 400 and bad_cmt.get("code") == "POLICY_VIOLATION", bad_cmt
 
             st, rpt_norm = req("/api/reports", "POST", {"target_type": "post", "target_id": yt_ok["post"]["id"], "category": "spam_scam", "reason": "spam"}, tok_a)
