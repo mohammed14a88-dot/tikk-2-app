@@ -1420,3 +1420,6 @@ body[data-theme="dark"] .tk-fs-opt-btn {
   font-size: 13px; font-weight: 700; cursor: pointer;
 }
 .tk-comment-send:disabled { opacity: .55; cursor: default; }
+
+.tk-comment-avatar-wrap { position: relative; width: 38px; height: 38px; flex: 0 0 38px; }
+.tk-comment-avatar-wrap > img { position: absolute; inset: 0; z-index: 1; }

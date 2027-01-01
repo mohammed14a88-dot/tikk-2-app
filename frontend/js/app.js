@@ -716,7 +716,7 @@
         ? (rawUrl.startsWith("data:") || rawUrl.startsWith("http") ? rawUrl : TikkAPI.apiUrl(rawUrl))
         : "";
       return avatarUrl
-        ? '<img class="tk-comment-avatar" src="' + escapeHtml(avatarUrl) + '" alt="" loading="lazy" onerror="this.outerHTML=\\'<span class=&quot;tk-comment-avatar tk-comment-avatar-fallback&quot;>' + initials + '</span>\\'">'
+        ? '<span class="tk-comment-avatar-wrap"><img class="tk-comment-avatar" src="' + escapeHtml(avatarUrl) + '" alt="" loading="lazy" onerror="this.remove()"><span class="tk-comment-avatar tk-comment-avatar-fallback">' + initials + '</span></span>'
         : '<span class="tk-comment-avatar tk-comment-avatar-fallback">' + initials + '</span>';
     };
 
