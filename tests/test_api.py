@@ -95,6 +95,22 @@ def run_tests():
             assert st == 200 and lk["liked"] is True and lk["likes_count"] == 1
             st, cmt = req(f"/api/posts/{pid_pub}/comments", "POST", {"content": "رائع جداً!"}, tok_b)
             assert st == 201 and cmt["comments_count"] == 1
+            comment_id = cmt["comment"]["id"]
+            st, reply = req(f"/api/posts/{pid_pub}/comments", "POST",
+                            {"content": "شكراً لك", "parent_id": comment_id, "reply_to_comment_id": comment_id}, tok_a)
+            assert st == 201 and reply["comment"]["parent_id"] == comment_id and reply["comments_count"] == 2
+            st, clike = req(f"/api/comments/{comment_id}/like", "POST", {}, tok_a)
+            assert st == 200 and clike["liked"] is True and clike["likes_count"] == 1
+            st, csave = req(f"/api/comments/{comment_id}/save", "POST", {}, tok_a)
+            assert st == 200 and csave["saved"] is True
+            st, crepost = req(f"/api/comments/{comment_id}/repost", "POST", {}, tok_a)
+            assert st == 200 and crepost["reposted"] is True
+            st, cget = req(f"/api/posts/{pid_pub}/comments", "GET", token=tok_a)
+            assert st == 200 and cget["comments_count"] == 2
+            root_comment = next(x for x in cget["items"] if x["id"] == comment_id)
+            reply_comment = next(x for x in cget["items"] if x["id"] == reply["comment"]["id"])
+            assert root_comment["liked"] is True and root_comment["saved"] is True and root_comment["reposted"] is True
+            assert root_comment["replies_count"] == 1 and reply_comment["reply_to_username"] == "user_b"
             st, bm = req(f"/api/posts/{pid_pub}/bookmark", "POST", {}, tok_b)
             assert st == 200 and bm["bookmarked"] is True
             st, vw = req(f"/api/posts/{pid_pub}/view", "POST", {})
@@ -131,6 +147,10 @@ def run_tests():
             tok_adm = adm["token"]
             st, ov = req("/api/admin/overview", "GET", token=tok_adm)
             assert st == 200 and ov["stats"]["open_reports"] == 1
+            st, crpt = req("/api/reports", "POST", {"target_type": "comment", "target_id": comment_id, "category": "spam_scam", "reason": "spam comment"}, tok_a)
+            assert st == 201 and crpt["status"] == "open"
+            st, ov2 = req("/api/admin/overview", "GET", token=tok_adm)
+            assert st == 200 and ov2["stats"]["open_reports"] == 2
             st, act = req(f"/api/admin/reports/{rpt['id']}/action", "POST", {"action": "hide_post"}, tok_adm)
             assert st == 200
 
