@@ -171,7 +171,7 @@
     try { history.pushState({ tikkLayer: "sheet" }, ""); } catch (_) {}
   }
   function closeSheet() {
-    $("#sheet-backdrop").classList.remove("open", "tk-share-mode", "tk-over-player");
+    $("#sheet-backdrop").classList.remove("open", "tk-share-mode", "tk-over-player", "tk-comments-mode");
   }
 
 
@@ -695,27 +695,111 @@
   }
 
   async function openCommentsSheet(postId) {
-    const data = await API.getComments(postId);
-    const listHtml = data.items.length
-      ? data.items.map((c) => `<div class="card" style="padding:8px;"><b><bdi dir="ltr">@${c.username}</bdi></b><span>${c.content}</span></div>`).join("")
-      : `<div class="muted">لا توجد تعليقات بعد</div>`;
-    openSheet(
-      t("commentsTitle"),
-      `<div style="display:flex;flex-direction:column;gap:8px;">
-        <div id="cmt-list" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;">${listHtml}</div>
-        <div class="row">
-          <input id="cmt-input" placeholder="${t("commentPlaceholder")}" />
-          <button class="btn" id="cmt-send">${t("sendComment")}</button>
-        </div>
-      </div>`
+    openSheet(t("commentsTitle"),
+      '<div class="tk-comments" aria-label="التعليقات">' +
+        '<div class="tk-comments-summary"><span id="cmt-count">التعليقات</span><span class="tk-comments-sort">الأحدث</span></div>' +
+        '<div id="cmt-list" class="tk-comment-list" aria-live="polite"><div class="tk-comments-loading">جارٍ تحميل التعليقات...</div></div>' +
+        '<div class="tk-comment-compose"><input id="cmt-input" maxlength="500" autocomplete="off" placeholder="' + t("commentPlaceholder") + '" />' +
+        '<button class="tk-comment-send" id="cmt-send" type="button">' + t("sendComment") + '</button></div>' +
+      '</div>'
     );
-    $("#cmt-send").onclick = async () => {
+    $("#sheet-backdrop").classList.add("tk-comments-mode");
+
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[ch]);
+    const avatarMarkup = (person) => {
+      const name = person.display_name || person.username || "مستخدم";
+      const initials = escapeHtml(name.trim().slice(0, 1).toUpperCase() || "م");
+      const rawUrl = person.avatar_url || "";
+      const avatarUrl = rawUrl
+        ? (rawUrl.startsWith("data:") || rawUrl.startsWith("http") ? rawUrl : TikkAPI.apiUrl(rawUrl))
+        : "";
+      return avatarUrl
+        ? '<img class="tk-comment-avatar" src="' + escapeHtml(avatarUrl) + '" alt="" loading="lazy" onerror="this.outerHTML=\\'<span class=&quot;tk-comment-avatar tk-comment-avatar-fallback&quot;>' + initials + '</span>\\'">'
+        : '<span class="tk-comment-avatar tk-comment-avatar-fallback">' + initials + '</span>';
+    };
+
+    let comments = [];
+    let commentsCount = 0;
+    let sending = false;
+    const list = $("#cmt-list");
+    const countLabel = $("#cmt-count");
+    const input = $("#cmt-input");
+    const sendButton = $("#cmt-send");
+
+    const updateFeedCount = (count) => {
+      $$("[data-comment-id]").forEach((button) => {
+        if (String(button.dataset.commentId) === String(postId)) {
+          const counter = button.querySelector(".cnt");
+          if (counter) counter.textContent = formatCount(count);
+        }
+      });
+    };
+
+    const renderComments = () => {
+      countLabel.textContent = "التعليقات · " + formatCount(commentsCount);
+      list.innerHTML = comments.length ? comments.map((comment) => {
+        const displayName = escapeHtml(comment.display_name || comment.username || "مستخدم");
+        const username = escapeHtml(comment.username || "user");
+        const content = escapeHtml(comment.content || "");
+        return '<article class="tk-comment-item">' + avatarMarkup(comment) +
+          '<div class="tk-comment-main"><div class="tk-comment-userline"><strong>' + displayName + '</strong>' +
+          '<span class="tk-comment-handle">@' + username + '</span>' +
+          (comment.is_verified ? '<span class="tk-comment-verified" aria-label="موثق">✓</span>' : '') +
+          '</div><p class="tk-comment-text">' + content + '</p></div></article>';
+      }).join("") : '<div class="tk-comments-empty">لا توجد تعليقات بعد. كن أول من يعلّق.</div>';
+      updateFeedCount(commentsCount);
+    };
+
+    try {
+      const data = await API.getComments(postId);
+      comments = Array.isArray(data.items) ? data.items : [];
+      commentsCount = Number(data.comments_count ?? comments.length);
+      renderComments();
+    } catch (err) {
+      list.innerHTML = '<div class="tk-comments-error">تعذر تحميل التعليقات. ' + escapeHtml(err.message || "") + '</div>';
+      countLabel.textContent = "التعليقات";
+    }
+
+    const submitComment = async () => {
+      if (sending) return;
       if (!state.user) return toast(t("loginRequired"));
-      const txt = $("#cmt-input").value.trim();
-      if (!txt) return;
-      await API.addComment(postId, txt);
-      $("#cmt-input").value = "";
-      openCommentsSheet(postId);
+      const text = input.value.trim();
+      if (!text) return;
+      sending = true;
+      sendButton.disabled = true;
+      sendButton.textContent = "جارٍ الإرسال...";
+      try {
+        const result = await API.addComment(postId, text);
+        const created = result.comment || {};
+        comments.unshift({
+          ...created,
+          username: created.username || state.user.username || "user",
+          display_name: created.display_name || state.user.display_name || state.user.username || "مستخدم",
+          avatar_url: created.avatar_url || state.user.avatar_url || "",
+          is_verified: created.is_verified ?? !!state.user.is_verified,
+          content: created.content || text
+        });
+        commentsCount = Number(result.comments_count ?? commentsCount + 1);
+        input.value = "";
+        renderComments();
+        list.scrollTop = 0;
+      } catch (err) {
+        toast(err.message || "تعذر إرسال التعليق");
+      } finally {
+        sending = false;
+        sendButton.disabled = false;
+        sendButton.textContent = t("sendComment");
+      }
+    };
+
+    sendButton.onclick = submitComment;
+    input.onkeydown = (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submitComment();
+      }
     };
   }
 

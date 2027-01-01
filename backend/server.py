@@ -641,6 +641,9 @@ class TikkHandler(BaseHTTPRequestHandler):
                     """,
                     (post_id,),
                 ).fetchall()
+                comments_count = conn.execute(
+                    "SELECT COUNT(*) AS c FROM comments WHERE post_id = ?", (post_id,)
+                ).fetchone()["c"]
                 return self._send_json(
                     {
                         "items": [
@@ -656,7 +659,8 @@ class TikkHandler(BaseHTTPRequestHandler):
                                 "created_at": r["created_at"],
                             }
                             for r in rows
-                        ]
+                        ],
+                        "comments_count": comments_count,
                     }
                 )
 
@@ -1408,6 +1412,8 @@ class TikkHandler(BaseHTTPRequestHandler):
                             "user_id": user["id"],
                             "username": user["username"],
                             "display_name": user["display_name"],
+                            "avatar_url": user["avatar_url"] or "",
+                            "is_verified": bool(user["is_verified"]),
                             "content": content,
                             "created_at": now_ts(),
                         },
