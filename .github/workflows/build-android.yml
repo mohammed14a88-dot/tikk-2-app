@@ -27,6 +27,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Run backend API regression tests
+        run: python3 tests/test_api.py
+
       - name: Initialize Capacitor Android project
         run: |
           if [ ! -f package.json ]; then npm init -y; fi
