@@ -627,42 +627,48 @@ class TikkHandler(BaseHTTPRequestHandler):
                         break
                 return self._send_json({"items": items, "count": len(items)})
 
-        # Post Comments
+        # Post Comments (root comments + threaded replies + viewer interaction state)
         m = re.match(r"^/api/posts/([^/]+)/comments$", path)
         if m:
             post_id = m.group(1)
+            viewer = self._current_user()
+            viewer_id = viewer["id"] if viewer else ""
             with db_tx() as conn:
                 rows = conn.execute(
                     """
-                    SELECT c.*, u.username, u.display_name, u.avatar_url, u.is_verified
-                    FROM comments c JOIN users u ON u.id = c.user_id
+                    SELECT c.*, u.username, u.display_name, u.avatar_url, u.is_verified,
+                           ru.username AS reply_to_username, ru.display_name AS reply_to_display_name,
+                           (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id=c.id) AS likes_count,
+                           (SELECT COUNT(*) FROM comments rc WHERE rc.parent_id=c.id) AS replies_count,
+                           EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=?) AS liked,
+                           EXISTS(SELECT 1 FROM saved_comments sc WHERE sc.comment_id=c.id AND sc.user_id=?) AS saved,
+                           EXISTS(SELECT 1 FROM comment_reposts cr WHERE cr.comment_id=c.id AND cr.user_id=?) AS reposted
+                    FROM comments c
+                    JOIN users u ON u.id = c.user_id
+                    LEFT JOIN comments target ON target.id=c.reply_to_comment_id
+                    LEFT JOIN users ru ON ru.id=target.user_id
                     WHERE c.post_id = ?
-                    ORDER BY c.created_at DESC LIMIT 100
+                    ORDER BY c.created_at DESC LIMIT 200
                     """,
-                    (post_id,),
+                    (viewer_id, viewer_id, viewer_id, post_id),
                 ).fetchall()
                 comments_count = conn.execute(
                     "SELECT COUNT(*) AS c FROM comments WHERE post_id = ?", (post_id,)
                 ).fetchone()["c"]
-                return self._send_json(
-                    {
-                        "items": [
-                            {
-                                "id": r["id"],
-                                "post_id": r["post_id"],
-                                "user_id": r["user_id"],
-                                "username": r["username"],
-                                "display_name": r["display_name"],
-                                "avatar_url": r["avatar_url"] or "",
-                                "is_verified": bool(r["is_verified"]),
-                                "content": r["content"],
-                                "created_at": r["created_at"],
-                            }
-                            for r in rows
-                        ],
-                        "comments_count": comments_count,
-                    }
-                )
+                return self._send_json({
+                    "items": [{
+                        "id": r["id"], "post_id": r["post_id"], "user_id": r["user_id"],
+                        "username": r["username"], "display_name": r["display_name"],
+                        "avatar_url": r["avatar_url"] or "", "is_verified": bool(r["is_verified"]),
+                        "content": r["content"], "created_at": r["created_at"],
+                        "parent_id": r["parent_id"], "reply_to_comment_id": r["reply_to_comment_id"],
+                        "reply_to_username": r["reply_to_username"] or "",
+                        "reply_to_display_name": r["reply_to_display_name"] or "",
+                        "likes_count": int(r["likes_count"] or 0), "replies_count": int(r["replies_count"] or 0),
+                        "liked": bool(r["liked"]), "saved": bool(r["saved"]), "reposted": bool(r["reposted"]),
+                    } for r in rows],
+                    "comments_count": comments_count,
+                })
 
         # Logged-in user's 5 TikTok profile collection tabs
         if path == "/api/me/collection":
@@ -1372,7 +1378,32 @@ class TikkHandler(BaseHTTPRequestHandler):
                 cnt = conn.execute("SELECT COUNT(*) AS c FROM reposts WHERE post_id=?", (pid,)).fetchone()["c"]
                 return self._send_json({"reposted": reposted, "reposts_count": cnt})
 
-        # Add Comment
+        # Toggle comment like / save / repost
+        m = re.match(r"^/api/comments/([^/]+)/(like|save|repost)$", path)
+        if m:
+            user = self._require_auth()
+            if not user:
+                return
+            comment_id, action = m.group(1), m.group(2)
+            table = {"like": "comment_likes", "save": "saved_comments", "repost": "comment_reposts"}[action]
+            with db_tx() as conn:
+                comment = conn.execute("SELECT id, user_id, content FROM comments WHERE id=?", (comment_id,)).fetchone()
+                if not comment:
+                    return self._send_json({"error": "Comment not found"}, 404)
+                exists = conn.execute(f"SELECT 1 FROM {table} WHERE user_id=? AND comment_id=?", (user["id"], comment_id)).fetchone()
+                if exists:
+                    conn.execute(f"DELETE FROM {table} WHERE user_id=? AND comment_id=?", (user["id"], comment_id))
+                    active = False
+                else:
+                    conn.execute(f"INSERT INTO {table} (user_id, comment_id, created_at) VALUES (?, ?, ?)", (user["id"], comment_id, now_ts()))
+                    active = True
+                    if action in ("like", "repost") and comment["user_id"] != user["id"]:
+                        label = "أعجب بتعليقك" if action == "like" else "أعاد نشر تعليقك"
+                        _create_notification(conn, comment["user_id"], user["id"], "comment_" + action, f"@{user['username']} {label}", "comment", comment_id)
+                count = conn.execute(f"SELECT COUNT(*) AS c FROM {table} WHERE comment_id=?", (comment_id,)).fetchone()["c"]
+                return self._send_json({{"like": {{"liked": active, "likes_count": count}}, "save": {{"saved": active}}, "repost": {{"reposted": active, "reposts_count": count}}}[action])
+
+        # Add Comment or a reply to a specific comment
         m = re.match(r"^/api/posts/([^/]+)/comments$", path)
         if m:
             user = self._require_auth()
@@ -1380,6 +1411,8 @@ class TikkHandler(BaseHTTPRequestHandler):
                 return
             pid = m.group(1)
             content = (body.get("content") or "").strip()[:500]
+            requested_parent = (body.get("parent_id") or "").strip()
+            requested_reply_to = (body.get("reply_to_comment_id") or requested_parent).strip()
             if not content:
                 return self._send_json({"error": "Comment content required"}, 400)
             cid = new_id("cmt")
@@ -1398,29 +1431,38 @@ class TikkHandler(BaseHTTPRequestHandler):
                 post = conn.execute("SELECT user_id FROM posts WHERE id=?", (pid,)).fetchone()
                 if not post:
                     return self._send_json({"error": "Post not found"}, 404)
+                parent_id = None
+                reply_to_comment_id = None
+                notify_user_id = post["user_id"]
+                if requested_parent:
+                    target = conn.execute("SELECT id, post_id, user_id, parent_id FROM comments WHERE id=?", (requested_reply_to,)).fetchone()
+                    if not target or target["post_id"] != pid:
+                        return self._send_json({"error": "تعذر العثور على التعليق الذي تريد الرد عليه"}, 404)
+                    parent_id = target["parent_id"] or target["id"]
+                    reply_to_comment_id = target["id"]
+                    notify_user_id = target["user_id"]
                 conn.execute(
-                    "INSERT INTO comments (id, post_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (cid, pid, user["id"], content, now_ts()),
+                    "INSERT INTO comments (id, post_id, user_id, content, parent_id, reply_to_comment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (cid, pid, user["id"], content, parent_id, reply_to_comment_id, now_ts()),
                 )
-                _create_notification(conn, post["user_id"], user["id"], "comment", f"@{user['username']} علّق: {content[:60]}", "post", pid)
+                if notify_user_id != user["id"]:
+                    ntype = "comment_reply" if parent_id else "comment"
+                    nmsg = f"@{user['username']} رد على تعليقك: {content[:60]}" if parent_id else f"@{user['username']} علّق: {content[:60]}"
+                    _create_notification(conn, notify_user_id, user["id"], ntype, nmsg, "comment" if parent_id else "post", reply_to_comment_id or pid)
                 cnt = conn.execute("SELECT COUNT(*) AS c FROM comments WHERE post_id=?", (pid,)).fetchone()["c"]
-                return self._send_json(
-                    {
-                        "comment": {
-                            "id": cid,
-                            "post_id": pid,
-                            "user_id": user["id"],
-                            "username": user["username"],
-                            "display_name": user["display_name"],
-                            "avatar_url": user["avatar_url"] or "",
-                            "is_verified": bool(user["is_verified"]),
-                            "content": content,
-                            "created_at": now_ts(),
-                        },
-                        "comments_count": cnt,
+                return self._send_json({
+                    "comment": {
+                        "id": cid, "post_id": pid, "user_id": user["id"], "username": user["username"],
+                        "display_name": user["display_name"], "avatar_url": user["avatar_url"] or "",
+                        "is_verified": bool(user["is_verified"]), "content": content,
+                        "parent_id": parent_id, "reply_to_comment_id": reply_to_comment_id,
+                        "reply_to_username": target["username"] if requested_parent else "",
+                        "reply_to_display_name": target["display_name"] if requested_parent else "",
+                        "likes_count": 0, "liked": False, "saved": False, "reposted": False,
+                        "created_at": now_ts(),
                     },
-                    201,
-                )
+                    "comments_count": cnt,
+                }, 201)
 
         # Follow / Unfollow
         m = re.match(r"^/api/users/([^/]+)/follow$", path)
