@@ -234,7 +234,9 @@ def run_tests():
 
         finally:
             proc.terminate()
-            proc.wait(timeout=5)
+            stdout_data, stderr_data = proc.communicate(timeout=5)
+            if stderr_data:
+                print("BACKEND STDERR:\\n" + stderr_data.decode("utf-8", errors="replace"))
 
 
 if __name__ == "__main__":
