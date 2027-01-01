@@ -2102,6 +2102,30 @@ class TikkHandler(BaseHTTPRequestHandler):
                 conn.execute("DELETE FROM ads WHERE id=?", (m.group(1),))
             return self._send_json({"deleted": True})
 
+        # Delete own comment (deleting a root comment also removes its threaded replies via FK cascade)
+        m = re.match(r"^/api/comments/([^/]+)$", parsed.path)
+        if m:
+            user = self._require_auth()
+            if not user:
+                return
+            comment_id = m.group(1)
+            with db_tx() as conn:
+                comment = conn.execute(
+                    "SELECT id, user_id, post_id FROM comments WHERE id=?",
+                    (comment_id,),
+                ).fetchone()
+                if not comment:
+                    return self._send_json({"error": "Comment not found"}, 404)
+                if comment["user_id"] != user["id"]:
+                    return self._send_json({"error": "يمكنك حذف تعليقاتك فقط", "code": "FORBIDDEN"}, 403)
+                post_id = comment["post_id"]
+                conn.execute("DELETE FROM comments WHERE id=?", (comment_id,))
+                count = conn.execute(
+                    "SELECT COUNT(*) AS c FROM comments WHERE post_id=?",
+                    (post_id,),
+                ).fetchone()["c"]
+            return self._send_json({"deleted": True, "comment_id": comment_id, "comments_count": count})
+
         # Delete own post
         m = re.match(r"^/api/posts/([^/]+)$", parsed.path)
         if m:

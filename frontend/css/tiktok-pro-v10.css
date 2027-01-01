@@ -1434,7 +1434,11 @@ body[data-theme="dark"] .tk-fs-opt-btn {
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .tk-comment-like span { font-size: 20px; line-height: 1; color: #a0a1a7; }
-.tk-comment-like.is-liked span { color: #fe2c55; }
+#sheet-backdrop.tk-comments-mode .tk-comment-like.is-liked span,
+#sheet-backdrop.tk-comments-mode .tk-comment-like.is-liked span:first-child {
+  color: #fe2c55 !important;
+}
+.tk-comment-like.is-liked { color: #fe2c55 !important; }
 .tk-comment-like small { min-height: 12px; font-size: 10px; color: #8a8b91; }
 .tk-comment-more { font-size: 17px; letter-spacing: 1px; line-height: 1; }
 .tk-comment-meta { display: flex; align-items: center; gap: 16px; margin-top: 3px; }
@@ -1476,3 +1480,4 @@ body[data-theme="dark"] .tk-fs-opt-btn {
 }
 .tk-comment-action-sheet button:active { background: #f4f4f5; }
 .tk-comment-action-sheet .tk-comment-report-action { color: #e02b43; }
+.tk-comment-action-sheet .tk-comment-delete-action { color: #e02b43; font-weight: 800; }

@@ -754,10 +754,10 @@
         (comment.is_verified ? '<span class="tk-comment-verified" aria-label="موثق">✓</span>' : '') +
         '</div>' + replyPrefix + '<p class="tk-comment-text">' + content + '</p>' +
         '<div class="tk-comment-meta"><button type="button" data-cmt-reply="' + escapeHtml(comment.id) + '">رد</button>' +
-        (!isReply && Number(comment.replies_count || 0) > 0 ? '<button type="button" class="tk-comment-view-replies" data-cmt-toggle-replies="' + escapeHtml(comment.id) + '">' +
-          (expandedReplies.has(String(comment.id)) ? "إخفاء الردود" : "عرض الردود (" + formatCount(comment.replies_count) + ")") + '</button>' : '') +
+        (!isReply && Number(comment.replies_count || 0) > 0 ? '<button type="button" class="tk-comment-view-replies" data-cmt-toggle-replies="' + escapeHtml(comment.id) + '" aria-expanded="' + (expandedReplies.has(String(comment.id)) ? "true" : "false") + '">' +
+          (expandedReplies.has(String(comment.id)) ? "إخفاء الردود" : "عرض المزيد من الردود (" + formatCount(comment.replies_count) + ")") + '</button>' : '') +
         '</div></div>' +
-        '<div class="tk-comment-side"><button type="button" class="tk-comment-like ' + (comment.liked ? "is-liked" : "") + '" data-cmt-like="' + escapeHtml(comment.id) + '" aria-label="إعجاب بالتعليق">' +
+        '<div class="tk-comment-side"><button type="button" class="tk-comment-like ' + (comment.liked ? "is-liked" : "") + '" data-cmt-like="' + escapeHtml(comment.id) + '" aria-pressed="' + (comment.liked ? "true" : "false") + '" aria-label="إعجاب بالتعليق">' +
         '<span>♥</span><small>' + likeLabel + '</small></button>' +
         '<button type="button" class="tk-comment-more" data-cmt-menu="' + escapeHtml(comment.id) + '" aria-label="خيارات التعليق">•••</button></div>' +
       '</article>';
@@ -815,6 +815,7 @@
         '<button type="button" data-comment-action="copy">نسخ التعليق</button>' +
         '<button type="button" data-comment-action="repost">إعادة نشر التعليق</button>' +
         '<button type="button" data-comment-action="save">' + (comment.saved ? "إزالة من المحفوظات" : "حفظ التعليق") + '</button>' +
+        (state.user && String(comment.user_id) === String(state.user.id) ? '<button type="button" class="tk-comment-delete-action" data-comment-action="delete">حذف تعليقي</button>' : '') +
         '<button type="button" class="tk-comment-report-action" data-comment-action="report">إبلاغ عن التعليق</button>' +
         '<button type="button" data-comment-action="close">إلغاء</button></div>';
       layer.addEventListener("click", (event) => { if (event.target === layer) layer.remove(); });
@@ -843,6 +844,18 @@
               comment.reposted = !!result.reposted;
               toast(comment.reposted ? "تمت إعادة نشر التعليق" : "تم إلغاء إعادة النشر");
               layer.remove();
+            } else if (action === "delete") {
+              if (!state.user || String(comment.user_id) !== String(state.user.id)) {
+                toast("يمكنك حذف تعليقاتك فقط");
+                layer.remove();
+                return;
+              }
+              if (!window.confirm("هل تريد حذف هذا التعليق نهائياً؟")) return;
+              button.disabled = true;
+              await API.deleteComment(comment.id);
+              layer.remove();
+              await reloadComments();
+              toast("تم حذف تعليقك");
             } else if (action === "report") {
               layer.querySelector(".tk-comment-action-sheet").innerHTML =
                 '<div class="tk-comment-action-title">ما سبب الإبلاغ؟</div>' +
@@ -917,13 +930,22 @@
         if (!state.user) return toast(t("loginRequired"));
         const comment = comments.find((c) => String(c.id) === String(likeButton.dataset.cmtLike));
         if (!comment) return;
-        likeButton.disabled = true;
+        const previousLiked = !!comment.liked;
+        const previousCount = Number(comment.likes_count || 0);
+        comment.liked = !previousLiked;
+        comment.likes_count = Math.max(0, previousCount + (comment.liked ? 1 : -1));
+        renderComments();
         try {
           const result = await API.likeComment(comment.id);
           comment.liked = !!result.liked;
           comment.likes_count = Number(result.likes_count || 0);
           renderComments();
-        } catch (err) { toast(err.message || "تعذر الإعجاب بالتعليق"); }
+        } catch (err) {
+          comment.liked = previousLiked;
+          comment.likes_count = previousCount;
+          renderComments();
+          toast(err.message || "تعذر الإعجاب بالتعليق");
+        }
       } else if (replyButton) {
         const comment = comments.find((c) => String(c.id) === String(replyButton.dataset.cmtReply));
         if (comment) beginReply(comment);

@@ -111,6 +111,15 @@ def run_tests():
             reply_comment = next(x for x in cget["items"] if x["id"] == reply["comment"]["id"])
             assert root_comment["liked"] is True and root_comment["saved"] is True and root_comment["reposted"] is True
             assert root_comment["replies_count"] == 1 and reply_comment["reply_to_username"] == "sara_ku"
+            # A user cannot delete another user's comment, but can delete their own reply.
+            st, denied_delete = req(f"/api/comments/{comment_id}", "DELETE", token=tok_a)
+            assert st == 403 and denied_delete.get("code") == "FORBIDDEN", denied_delete
+            reply_id = reply_comment["id"]
+            st, own_delete = req(f"/api/comments/{reply_id}", "DELETE", token=tok_a)
+            assert st == 200 and own_delete["deleted"] is True and own_delete["comments_count"] == 1, own_delete
+            st, after_delete = req(f"/api/posts/{pid_pub}/comments", "GET", token=tok_b)
+            assert st == 200 and after_delete["comments_count"] == 1
+            assert next(x for x in after_delete["items"] if x["id"] == comment_id)["replies_count"] == 0
             st, bm = req(f"/api/posts/{pid_pub}/bookmark", "POST", {}, tok_b)
             assert st == 200 and bm["bookmarked"] is True
             st, vw = req(f"/api/posts/{pid_pub}/view", "POST", {})

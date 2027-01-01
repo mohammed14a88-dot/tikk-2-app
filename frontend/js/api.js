@@ -64,6 +64,7 @@ window.TikkAPI = (() => {
     getComments: (id) => request(`/api/posts/${id}/comments`),
     addComment: (id, content, parentId = "", replyToCommentId = "") => request(`/api/posts/${id}/comments`, { method: "POST", body: JSON.stringify({ content, parent_id: parentId, reply_to_comment_id: replyToCommentId }) }),
     likeComment: (id) => request(`/api/comments/${id}/like`, { method: "POST", body: "{}" }),
+    deleteComment: (id) => request(`/api/comments/${id}`, { method: "DELETE" }),
     saveComment: (id) => request(`/api/comments/${id}/save`, { method: "POST", body: "{}" }),
     repostComment: (id) => request(`/api/comments/${id}/repost`, { method: "POST", body: "{}" }),
     getUser: (username) => request(`/api/users/${encodeURIComponent(username)}`),
