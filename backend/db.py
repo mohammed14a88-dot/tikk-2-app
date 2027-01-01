@@ -118,9 +118,40 @@ CREATE TABLE IF NOT EXISTS comments (
     post_id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     content TEXT NOT NULL,
+    parent_id TEXT DEFAULT NULL,
+    reply_to_comment_id TEXT DEFAULT NULL,
     created_at INTEGER NOT NULL,
     FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE,
-    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(parent_id) REFERENCES comments(id) ON DELETE CASCADE,
+    FOREIGN KEY(reply_to_comment_id) REFERENCES comments(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS comment_likes (
+    user_id TEXT NOT NULL,
+    comment_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY(user_id, comment_id),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(comment_id) REFERENCES comments(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS saved_comments (
+    user_id TEXT NOT NULL,
+    comment_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY(user_id, comment_id),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(comment_id) REFERENCES comments(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS comment_reposts (
+    user_id TEXT NOT NULL,
+    comment_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY(user_id, comment_id),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(comment_id) REFERENCES comments(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS follows (
@@ -312,6 +343,8 @@ CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(views_count DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_lang_country ON posts(language, country, category);
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_comment_likes_comment ON comment_likes(comment_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, recipient_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_live_status ON live_rooms(status, started_at DESC);
@@ -321,7 +354,12 @@ CREATE INDEX IF NOT EXISTS idx_live_status ON live_rooms(status, started_at DESC
 def init_db():
     with db_tx() as conn:
         conn.executescript(SCHEMA_SQL)
-        # v7 safe migrations for existing DBs
+        # Safe additive migrations for existing databases; existing accounts and comments remain intact.
+        comments_cols = {r["name"] for r in conn.execute("PRAGMA table_info(comments)").fetchall()}
+        if "parent_id" not in comments_cols:
+            conn.execute("ALTER TABLE comments ADD COLUMN parent_id TEXT DEFAULT NULL")
+        if "reply_to_comment_id" not in comments_cols:
+            conn.execute("ALTER TABLE comments ADD COLUMN reply_to_comment_id TEXT DEFAULT NULL")
         users_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "likes_private" not in users_cols:
             conn.execute("ALTER TABLE users ADD COLUMN likes_private INTEGER DEFAULT 0")
