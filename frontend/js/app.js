@@ -694,6 +694,44 @@
     }
   }
 
+  async function openCommentUserProfile(username) {
+    if (!username) return;
+    const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[ch]);
+    openSheet("الملف الشخصي", '<div style="padding:24px;text-align:center;">جارٍ تحميل الملف الشخصي...</div>');
+    try {
+      const data = await API.getUser(username);
+      const user = data.user || {};
+      const posts = Array.isArray(data.posts) ? data.posts : [];
+      const rawAvatar = user.avatar_url || "";
+      const avatar = rawAvatar ? (rawAvatar.startsWith("data:") || rawAvatar.startsWith("http") ? rawAvatar : TikkAPI.apiUrl(rawAvatar)) : "";
+      const name = safe(user.display_name || user.username || "مستخدم");
+      const handle = safe(user.username || username);
+      const avatarHtml = avatar
+        ? '<img src="' + safe(avatar) + '" alt="" style="width:88px;height:88px;border-radius:50%;object-fit:cover;" onerror="this.style.display=\'none\'">'
+        : '<div style="width:88px;height:88px;border-radius:50%;background:#777;color:white;display:grid;place-items:center;font-size:32px;margin:auto;">' + safe(name.slice(0,1)) + '</div>';
+      const postHtml = posts.length ? posts.map((post) => {
+        const thumb = post.thumbnail_url || post.cover_url || post.video_url || "";
+        const url = thumb ? (thumb.startsWith("http") || thumb.startsWith("data:") ? thumb : TikkAPI.apiUrl(thumb)) : "";
+        return '<div style="aspect-ratio:9/14;background:#eee;border-radius:8px;overflow:hidden;">' +
+          (url ? '<img src="' + safe(url) + '" alt="" style="width:100%;height:100%;object-fit:cover;">' : '<div style="height:100%;display:grid;place-items:center;color:#777;">فيديو</div>') +
+          '</div>';
+      }).join("") : '<div style="grid-column:1/-1;text-align:center;padding:28px;color:#777;">لا توجد فيديوهات منشورة</div>';
+      $("#sheet-body").innerHTML =
+        '<div class="tk-other-profile" style="padding:16px;color:#222;background:#fff;min-height:280px;">' +
+        '<div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">' + avatarHtml +
+        '<div style="min-width:0;"><h2 style="margin:0 0 5px;font-size:20px;">' + name + (user.is_verified ? ' ✓' : '') + '</h2>' +
+        '<div dir="ltr" style="text-align:right;color:#777;">@' + handle + '</div></div></div>' +
+        (user.bio ? '<p style="white-space:pre-wrap;margin:10px 0 16px;">' + safe(user.bio) + '</p>' : '') +
+        '<div style="display:flex;gap:22px;margin:12px 0 20px;"><span><b>' + Number(user.posts_count || posts.length) + '</b> فيديو</span>' +
+        '<span><b>' + Number(user.followers_count || 0) + '</b> متابع</span><span><b>' + Number(user.following_count || 0) + '</b> يتابع</span></div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;">' + postHtml + '</div></div>';
+    } catch (err) {
+      $("#sheet-body").innerHTML = '<div style="padding:24px;text-align:center;color:#b42318;">تعذر فتح الملف الشخصي: ' + safe(err.message || "حاول مرة أخرى") + '</div>';
+    }
+  }
+
   async function openCommentsSheet(postId) {
     openSheet(t("commentsTitle"),
       '<div class="tk-comments" aria-label="التعليقات">' +
@@ -747,9 +785,10 @@
       const targetName = comment.reply_to_display_name || comment.reply_to_username || "";
       const replyPrefix = isReply && targetName ? '<span class="tk-comment-reply-prefix">رد على ' + escapeHtml(targetName) + '</span>' : "";
       const likeLabel = Number(comment.likes_count || 0) ? formatCount(comment.likes_count) : "";
+      const profileButton = ' type="button" data-cmt-user="' + username + '" style="border:0;background:transparent;padding:0;cursor:pointer;color:inherit;text-align:inherit;"';
       return '<article class="tk-comment-item ' + (isReply ? "tk-comment-reply-item" : "") + '" data-comment-card="' + escapeHtml(comment.id) + '">' +
-        avatarMarkup(comment) +
-        '<div class="tk-comment-main"><div class="tk-comment-userline"><strong>' + displayName + '</strong>' +
+        '<button' + profileButton + ' class="tk-comment-avatar-button" aria-label="فتح الملف الشخصي">' + avatarMarkup(comment) + '</button>' +
+        '<div class="tk-comment-main"><div class="tk-comment-userline"><button' + profileButton + '><strong>' + displayName + '</strong></button>' +
         '<span class="tk-comment-handle">@' + username + '</span>' +
         (comment.is_verified ? '<span class="tk-comment-verified" aria-label="موثق">✓</span>' : '') +
         '</div>' + replyPrefix + '<p class="tk-comment-text">' + content + '</p>' +
@@ -926,7 +965,12 @@
       const replyButton = event.target.closest("[data-cmt-reply]");
       const toggleButton = event.target.closest("[data-cmt-toggle-replies]");
       const menuButton = event.target.closest("[data-cmt-menu]");
-      if (likeButton) {
+      const profileButton = event.target.closest("[data-cmt-user]");
+      if (profileButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        openCommentUserProfile(profileButton.dataset.cmtUser);
+      } else if (likeButton) {
         if (!state.user) return toast(t("loginRequired"));
         const comment = comments.find((c) => String(c.id) === String(likeButton.dataset.cmtLike));
         if (!comment) return;
