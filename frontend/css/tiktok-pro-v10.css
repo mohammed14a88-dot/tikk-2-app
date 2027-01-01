@@ -1359,7 +1359,7 @@ body[data-theme="dark"] .tk-fs-opt-btn {
   background: #fff !important; color: #161823 !important;
 }
 .tk-comments {
-  width: 100%; min-height: 0; display: flex; flex-direction: column;
+  position: relative; width: 100%; min-height: 0; display: flex; flex-direction: column;
   background: #fff; color: #161823;
 }
 .tk-comments-summary {
