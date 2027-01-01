@@ -81,6 +81,7 @@ window.TikkAPI = (() => {
     myAppeals: () => request("/api/appeals/me"),
     notifications: () => request("/api/notifications"),
     markNotificationsRead: () => request("/api/notifications/read", { method: "POST", body: "{}" }),
+    deleteNotification: (id) => request(`/api/notifications/${id}`, { method: "DELETE" }),
     threads: () => request("/api/messages/threads"),
     messages: (peerId) => request(`/api/messages/${peerId}`),
     sendMessage: (recipient_id, content) =>

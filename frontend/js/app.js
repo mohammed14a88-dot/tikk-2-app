@@ -1308,16 +1308,28 @@
   }
 
   // ---- INBOX & DMs ----
-  async function loadInbox() {
+  async function loadInbox(showAllNotifications = false) {
     if (!state.user) {
       $("#inbox-notifications").innerHTML = `<div class="muted">${t("loginRequired")}</div>`;
       $("#dm-threads-list").innerHTML = "";
       return;
     }
     const [ntf, thr] = await Promise.all([API.notifications(), API.threads()]);
-    $("#inbox-notifications").innerHTML = ntf.items.length
-      ? ntf.items.map((n) => `<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;">${n.message}</div>`).join("")
+    const notifications = Array.isArray(ntf.items) ? ntf.items : [];
+    const visibleNotifications = showAllNotifications ? notifications : notifications.slice(0, 5);
+    $("#inbox-notifications").innerHTML = notifications.length
+      ? visibleNotifications.map((n) => `<div class="tk-inbox-notification"><div class="tk-inbox-notification-text">${n.message}</div><button type="button" class="tk-inbox-notification-delete" data-delete-notification="${n.id}" aria-label="حذف الإشعار">×</button></div>`).join("") +
+        (notifications.length > 5 ? `<button type="button" id="tk-inbox-more" class="tk-inbox-more">${showAllNotifications ? "عرض أقل" : "عرض المزيد (" + (notifications.length - 5) + ")"}</button>` : "")
       : `<div class="muted">لا توجد إشعارات جديدة</div>`;
+    const moreButton = $("#tk-inbox-more");
+    if (moreButton) moreButton.onclick = () => loadInbox(!showAllNotifications);
+    $("#inbox-notifications").querySelectorAll("[data-delete-notification]").forEach((button) => {
+      button.onclick = async () => {
+        button.disabled = true;
+        try { await API.deleteNotification(button.dataset.deleteNotification); await loadInbox(showAllNotifications); }
+        catch (err) { button.disabled = false; toast(err.message || "تعذر حذف الإشعار"); }
+      };
+    });
     $("#dm-threads-list").innerHTML = thr.items.length
       ? thr.items
           .map(

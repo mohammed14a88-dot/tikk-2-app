@@ -2126,6 +2126,22 @@ class TikkHandler(BaseHTTPRequestHandler):
                 ).fetchone()["c"]
             return self._send_json({"deleted": True, "comment_id": comment_id, "comments_count": count})
 
+        # Delete one of the authenticated user's inbox notifications.
+        m = re.match(r"^/api/notifications/([^/]+)$", parsed.path)
+        if m:
+            user = self._require_auth()
+            if not user:
+                return
+            notification_id = m.group(1)
+            with db_tx() as conn:
+                cur = conn.execute(
+                    "DELETE FROM notifications WHERE id=? AND user_id=?",
+                    (notification_id, user["id"]),
+                )
+                if cur.rowcount == 0:
+                    return self._send_json({"error": "Notification not found"}, 404)
+            return self._send_json({"deleted": True, "notification_id": notification_id})
+
         # Delete own post
         m = re.match(r"^/api/posts/([^/]+)$", parsed.path)
         if m:
