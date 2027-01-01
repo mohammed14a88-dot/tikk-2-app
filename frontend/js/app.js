@@ -699,6 +699,7 @@
       '<div class="tk-comments" aria-label="التعليقات">' +
         '<div class="tk-comments-summary"><span id="cmt-count">التعليقات</span><span class="tk-comments-sort">الأحدث</span></div>' +
         '<div id="cmt-list" class="tk-comment-list" aria-live="polite"><div class="tk-comments-loading">جارٍ تحميل التعليقات...</div></div>' +
+        '<div id="cmt-replying" class="tk-comment-replying" hidden></div>' +
         '<div class="tk-comment-compose"><input id="cmt-input" maxlength="500" autocomplete="off" placeholder="' + t("commentPlaceholder") + '" />' +
         '<button class="tk-comment-send" id="cmt-send" type="button">' + t("sendComment") + '</button></div>' +
       '</div>'
@@ -712,9 +713,7 @@
       const name = person.display_name || person.username || "مستخدم";
       const initials = escapeHtml(name.trim().slice(0, 1).toUpperCase() || "م");
       const rawUrl = person.avatar_url || "";
-      const avatarUrl = rawUrl
-        ? (rawUrl.startsWith("data:") || rawUrl.startsWith("http") ? rawUrl : TikkAPI.apiUrl(rawUrl))
-        : "";
+      const avatarUrl = rawUrl ? (rawUrl.startsWith("data:") || rawUrl.startsWith("http") ? rawUrl : TikkAPI.apiUrl(rawUrl)) : "";
       return avatarUrl
         ? '<span class="tk-comment-avatar-wrap"><img class="tk-comment-avatar" src="' + escapeHtml(avatarUrl) + '" alt="" loading="lazy" onerror="this.remove()"><span class="tk-comment-avatar tk-comment-avatar-fallback">' + initials + '</span></span>'
         : '<span class="tk-comment-avatar tk-comment-avatar-fallback">' + initials + '</span>';
@@ -723,10 +722,14 @@
     let comments = [];
     let commentsCount = 0;
     let sending = false;
+    let replyingTo = null;
+    let longPressTimer = null;
+    let longPressHandled = false;
     const list = $("#cmt-list");
     const countLabel = $("#cmt-count");
     const input = $("#cmt-input");
     const sendButton = $("#cmt-send");
+    const expandedReplies = new Set();
 
     const updateFeedCount = (count) => {
       $$("[data-comment-id]").forEach((button) => {
@@ -737,26 +740,141 @@
       });
     };
 
+    const renderOne = (comment, isReply) => {
+      const displayName = escapeHtml(comment.display_name || comment.username || "مستخدم");
+      const username = escapeHtml(comment.username || "user");
+      const content = escapeHtml(comment.content || "");
+      const targetName = comment.reply_to_display_name || comment.reply_to_username || "";
+      const replyPrefix = isReply && targetName ? '<span class="tk-comment-reply-prefix">رد على ' + escapeHtml(targetName) + '</span>' : "";
+      const likeLabel = Number(comment.likes_count || 0) ? formatCount(comment.likes_count) : "";
+      return '<article class="tk-comment-item ' + (isReply ? "tk-comment-reply-item" : "") + '" data-comment-card="' + escapeHtml(comment.id) + '">' +
+        avatarMarkup(comment) +
+        '<div class="tk-comment-main"><div class="tk-comment-userline"><strong>' + displayName + '</strong>' +
+        '<span class="tk-comment-handle">@' + username + '</span>' +
+        (comment.is_verified ? '<span class="tk-comment-verified" aria-label="موثق">✓</span>' : '') +
+        '</div>' + replyPrefix + '<p class="tk-comment-text">' + content + '</p>' +
+        '<div class="tk-comment-meta"><button type="button" data-cmt-reply="' + escapeHtml(comment.id) + '">رد</button>' +
+        (!isReply && Number(comment.replies_count || 0) > 0 ? '<button type="button" class="tk-comment-view-replies" data-cmt-toggle-replies="' + escapeHtml(comment.id) + '">' +
+          (expandedReplies.has(String(comment.id)) ? "إخفاء الردود" : "عرض الردود (" + formatCount(comment.replies_count) + ")") + '</button>' : '') +
+        '</div></div>' +
+        '<div class="tk-comment-side"><button type="button" class="tk-comment-like ' + (comment.liked ? "is-liked" : "") + '" data-cmt-like="' + escapeHtml(comment.id) + '" aria-label="إعجاب بالتعليق">' +
+        '<span>♥</span><small>' + likeLabel + '</small></button>' +
+        '<button type="button" class="tk-comment-more" data-cmt-menu="' + escapeHtml(comment.id) + '" aria-label="خيارات التعليق">•••</button></div>' +
+      '</article>';
+    };
+
     const renderComments = () => {
       countLabel.textContent = "التعليقات · " + formatCount(commentsCount);
-      list.innerHTML = comments.length ? comments.map((comment) => {
-        const displayName = escapeHtml(comment.display_name || comment.username || "مستخدم");
-        const username = escapeHtml(comment.username || "user");
-        const content = escapeHtml(comment.content || "");
-        return '<article class="tk-comment-item">' + avatarMarkup(comment) +
-          '<div class="tk-comment-main"><div class="tk-comment-userline"><strong>' + displayName + '</strong>' +
-          '<span class="tk-comment-handle">@' + username + '</span>' +
-          (comment.is_verified ? '<span class="tk-comment-verified" aria-label="موثق">✓</span>' : '') +
-          '</div><p class="tk-comment-text">' + content + '</p></div></article>';
-      }).join("") : '<div class="tk-comments-empty">لا توجد تعليقات بعد. كن أول من يعلّق.</div>';
+      const roots = comments.filter((c) => !c.parent_id);
+      const children = comments.filter((c) => !!c.parent_id);
+      if (!roots.length) {
+        list.innerHTML = '<div class="tk-comments-empty">لا توجد تعليقات بعد. كن أول من يعلّق.</div>';
+      } else {
+        list.innerHTML = roots.map((root) => {
+          const replies = children.filter((reply) => String(reply.parent_id) === String(root.id));
+          const visibleReplies = expandedReplies.has(String(root.id));
+          return renderOne(root, false) +
+            (visibleReplies && replies.length ? '<div class="tk-comment-replies">' + replies.map((reply) => renderOne(reply, true)).join("") + '</div>' : "");
+        }).join("");
+      }
       updateFeedCount(commentsCount);
     };
 
-    try {
+    const reloadComments = async () => {
       const data = await API.getComments(postId);
       comments = Array.isArray(data.items) ? data.items : [];
       commentsCount = Number(data.comments_count ?? comments.length);
       renderComments();
+    };
+
+    const clearReplyTarget = () => {
+      replyingTo = null;
+      const chip = $("#cmt-replying");
+      chip.hidden = true;
+      chip.innerHTML = "";
+      input.placeholder = t("commentPlaceholder");
+    };
+
+    const beginReply = (comment) => {
+      replyingTo = comment;
+      const chip = $("#cmt-replying");
+      const name = comment.display_name || comment.username || "مستخدم";
+      chip.hidden = false;
+      chip.innerHTML = '<span>الرد على <strong>' + escapeHtml(name) + '</strong></span><button type="button" id="cmt-cancel-reply" aria-label="إلغاء الرد">×</button>';
+      input.placeholder = "الرد على @" + (comment.username || "user");
+      input.focus();
+    };
+
+    const showActionMenu = (comment) => {
+      const old = $(".tk-comment-action-backdrop");
+      if (old) old.remove();
+      const layer = document.createElement("div");
+      layer.className = "tk-comment-action-backdrop";
+      layer.innerHTML = '<div class="tk-comment-action-sheet" role="dialog" aria-label="خيارات التعليق">' +
+        '<div class="tk-comment-action-title">خيارات التعليق</div>' +
+        '<button type="button" data-comment-action="copy">نسخ التعليق</button>' +
+        '<button type="button" data-comment-action="repost">إعادة نشر التعليق</button>' +
+        '<button type="button" data-comment-action="save">' + (comment.saved ? "إزالة من المحفوظات" : "حفظ التعليق") + '</button>' +
+        '<button type="button" class="tk-comment-report-action" data-comment-action="report">إبلاغ عن التعليق</button>' +
+        '<button type="button" data-comment-action="close">إلغاء</button></div>';
+      layer.addEventListener("click", (event) => { if (event.target === layer) layer.remove(); });
+      layer.querySelectorAll("[data-comment-action]").forEach((button) => {
+        button.onclick = async () => {
+          const action = button.dataset.commentAction;
+          if (action === "close") { layer.remove(); return; }
+          if (!state.user) { layer.remove(); toast(t("loginRequired")); return; }
+          try {
+            if (action === "copy") {
+              const text = comment.content || "";
+              if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+              else {
+                const temp = document.createElement("textarea"); temp.value = text; document.body.appendChild(temp);
+                temp.select(); document.execCommand("copy"); temp.remove();
+              }
+              toast("تم نسخ التعليق");
+              layer.remove();
+            } else if (action === "save") {
+              const result = await API.saveComment(comment.id);
+              comment.saved = !!result.saved;
+              toast(comment.saved ? "تم حفظ التعليق" : "تمت إزالة التعليق من المحفوظات");
+              layer.remove();
+            } else if (action === "repost") {
+              const result = await API.repostComment(comment.id);
+              comment.reposted = !!result.reposted;
+              toast(comment.reposted ? "تمت إعادة نشر التعليق" : "تم إلغاء إعادة النشر");
+              layer.remove();
+            } else if (action === "report") {
+              layer.querySelector(".tk-comment-action-sheet").innerHTML =
+                '<div class="tk-comment-action-title">ما سبب الإبلاغ؟</div>' +
+                '<button data-report-category="spam_scam">احتيال أو رسائل مزعجة</button>' +
+                '<button data-report-category="harassment">تنمر أو تحرش أو كراهية</button>' +
+                '<button data-report-category="nudity_sexual">عري أو محتوى جنسي</button>' +
+                '<button data-report-category="violence">عنف أو تهديد</button>' +
+                '<button data-report-category="child_safety">خطر على الأطفال</button>' +
+                '<button data-report-category="impersonation">انتحال شخصية</button>' +
+                '<button data-report-category="other">سبب آخر</button>' +
+                '<button data-comment-action="close">إلغاء</button>';
+              layer.querySelectorAll("[data-report-category]").forEach((reasonButton) => {
+                reasonButton.onclick = async () => {
+                  reasonButton.disabled = true;
+                  try {
+                    await API.report({ target_type: "comment", target_id: comment.id, category: reasonButton.dataset.reportCategory, reason: reasonButton.textContent });
+                    toast("تم إرسال البلاغ بنجاح");
+                    layer.remove();
+                  } catch (err) { toast(err.message || "تعذر إرسال البلاغ"); reasonButton.disabled = false; }
+                };
+              });
+              const close = layer.querySelector('[data-comment-action="close"]');
+              if (close) close.onclick = () => layer.remove();
+            }
+          } catch (err) { toast(err.message || "تعذر تنفيذ العملية"); }
+        };
+      });
+      $(".tk-comments").appendChild(layer);
+    };
+
+    try {
+      await reloadComments();
     } catch (err) {
       list.innerHTML = '<div class="tk-comments-error">تعذر تحميل التعليقات. ' + escapeHtml(err.message || "") + '</div>';
       countLabel.textContent = "التعليقات";
@@ -771,19 +889,15 @@
       sendButton.disabled = true;
       sendButton.textContent = "جارٍ الإرسال...";
       try {
-        const result = await API.addComment(postId, text);
-        const created = result.comment || {};
-        comments.unshift({
-          ...created,
-          username: created.username || state.user.username || "user",
-          display_name: created.display_name || state.user.display_name || state.user.username || "مستخدم",
-          avatar_url: created.avatar_url || state.user.avatar_url || "",
-          is_verified: created.is_verified ?? !!state.user.is_verified,
-          content: created.content || text
-        });
+        const parentId = replyingTo ? (replyingTo.parent_id || replyingTo.id) : "";
+        const replyToId = replyingTo ? replyingTo.id : "";
+        const result = await API.addComment(postId, text, parentId, replyToId);
+        if (replyingTo) expandedReplies.add(String(parentId));
+        comments.unshift(result.comment || {});
         commentsCount = Number(result.comments_count ?? commentsCount + 1);
         input.value = "";
-        renderComments();
+        clearReplyTarget();
+        await reloadComments();
         list.scrollTop = 0;
       } catch (err) {
         toast(err.message || "تعذر إرسال التعليق");
@@ -794,12 +908,61 @@
       }
     };
 
+    list.addEventListener("click", async (event) => {
+      const likeButton = event.target.closest("[data-cmt-like]");
+      const replyButton = event.target.closest("[data-cmt-reply]");
+      const toggleButton = event.target.closest("[data-cmt-toggle-replies]");
+      const menuButton = event.target.closest("[data-cmt-menu]");
+      if (likeButton) {
+        if (!state.user) return toast(t("loginRequired"));
+        const comment = comments.find((c) => String(c.id) === String(likeButton.dataset.cmtLike));
+        if (!comment) return;
+        likeButton.disabled = true;
+        try {
+          const result = await API.likeComment(comment.id);
+          comment.liked = !!result.liked;
+          comment.likes_count = Number(result.likes_count || 0);
+          renderComments();
+        } catch (err) { toast(err.message || "تعذر الإعجاب بالتعليق"); }
+      } else if (replyButton) {
+        const comment = comments.find((c) => String(c.id) === String(replyButton.dataset.cmtReply));
+        if (comment) beginReply(comment);
+      } else if (toggleButton) {
+        const id = String(toggleButton.dataset.cmtToggleReplies);
+        if (expandedReplies.has(id)) expandedReplies.delete(id); else expandedReplies.add(id);
+        renderComments();
+      } else if (menuButton) {
+        const comment = comments.find((c) => String(c.id) === String(menuButton.dataset.cmtMenu));
+        if (comment) showActionMenu(comment);
+      }
+    });
+
+    list.addEventListener("contextmenu", (event) => {
+      const card = event.target.closest("[data-comment-card]");
+      if (!card) return;
+      event.preventDefault();
+      const comment = comments.find((c) => String(c.id) === String(card.dataset.commentCard));
+      if (comment) showActionMenu(comment);
+    });
+    list.addEventListener("touchstart", (event) => {
+      const card = event.target.closest("[data-comment-card]");
+      if (!card) return;
+      longPressHandled = false;
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        longPressHandled = true;
+        const comment = comments.find((c) => String(c.id) === String(card.dataset.commentCard));
+        if (comment) showActionMenu(comment);
+      }, 560);
+    }, { passive: true });
+    ["touchend", "touchmove", "touchcancel"].forEach((name) => list.addEventListener(name, () => clearTimeout(longPressTimer), { passive: true }));
+
+    $("#cmt-replying").onclick = (event) => {
+      if (event.target.closest("#cmt-cancel-reply")) clearReplyTarget();
+    };
     sendButton.onclick = submitComment;
     input.onkeydown = (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        submitComment();
-      }
+      if (event.key === "Enter") { event.preventDefault(); submitComment(); }
     };
   }
 
