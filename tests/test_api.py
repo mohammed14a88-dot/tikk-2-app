@@ -110,7 +110,7 @@ def run_tests():
             root_comment = next(x for x in cget["items"] if x["id"] == comment_id)
             reply_comment = next(x for x in cget["items"] if x["id"] == reply["comment"]["id"])
             assert root_comment["liked"] is True and root_comment["saved"] is True and root_comment["reposted"] is True
-            assert root_comment["replies_count"] == 1 and reply_comment["reply_to_username"] == "user_b"
+            assert root_comment["replies_count"] == 1 and reply_comment["reply_to_username"] == "sara_ku"
             st, bm = req(f"/api/posts/{pid_pub}/bookmark", "POST", {}, tok_b)
             assert st == 200 and bm["bookmarked"] is True
             st, vw = req(f"/api/posts/{pid_pub}/view", "POST", {})
