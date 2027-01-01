@@ -1436,7 +1436,7 @@ class TikkHandler(BaseHTTPRequestHandler):
                 reply_to_comment_id = None
                 notify_user_id = post["user_id"]
                 if requested_parent:
-                    target = conn.execute("SELECT id, post_id, user_id, parent_id FROM comments WHERE id=?", (requested_reply_to,)).fetchone()
+                    target = conn.execute("SELECT c.id, c.post_id, c.user_id, c.parent_id, u.username, u.display_name FROM comments c JOIN users u ON u.id=c.user_id WHERE c.id=?", (requested_reply_to,)).fetchone()
                     if not target or target["post_id"] != pid:
                         return self._send_json({"error": "تعذر العثور على التعليق الذي تريد الرد عليه"}, 404)
                     parent_id = target["parent_id"] or target["id"]
