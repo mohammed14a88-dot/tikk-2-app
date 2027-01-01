@@ -193,7 +193,7 @@ def run_tests():
             st, safety_csam_user = req("/api/auth/register", "POST", {"email": "safety-csam@example.com", "username": "safety_csam", "password": "password123"})
             assert st == 201, safety_csam_user
             st, bad_csam = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "csam test link"}, safety_csam_user["token"])
-            assert st == 400 and bad_csam.get("code") == "ACCOUNT_BANNED" and bad_csam.get("banned") is True, bad_csam
+            assert st == 403 and bad_csam.get("code") == "ACCOUNT_BANNED" and bad_csam.get("banned") is True, bad_csam
 
             st, safety_nude_user = req("/api/auth/register", "POST", {"email": "safety-nude@example.com", "username": "safety_nude", "password": "password123"})
             assert st == 201, safety_nude_user
