@@ -1337,7 +1337,7 @@ body[data-theme="dark"] .tk-fs-opt-btn {
 
 /* ---- TikTok-style white comments sheet ---- */
 #sheet-backdrop.tk-comments-mode .sheet {
-  width: 100% !important; max-height: 86dvh !important; padding: 0 !important; gap: 0 !important;
+  width: 100% !important; height: min(78dvh, 720px) !important; max-height: 86dvh !important; padding: 0 !important; gap: 0 !important;
   overflow: hidden !important; background: #fff !important; color: #161823 !important;
   border: 0 !important; border-radius: 18px 18px 0 0 !important;
   box-shadow: 0 -8px 36px rgba(0,0,0,.18) !important;
