@@ -30,6 +30,11 @@ jobs:
       - name: Run backend API regression tests
         run: python3 tests/test_api.py
 
+      - name: Validate frontend JavaScript syntax
+        run: |
+          node --check frontend/js/app.js
+          node --check frontend/js/api.js
+
       - name: Initialize Capacitor Android project
         run: |
           if [ ! -f package.json ]; then npm init -y; fi
