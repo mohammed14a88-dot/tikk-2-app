@@ -1401,7 +1401,8 @@ class TikkHandler(BaseHTTPRequestHandler):
                         label = "أعجب بتعليقك" if action == "like" else "أعاد نشر تعليقك"
                         _create_notification(conn, comment["user_id"], user["id"], "comment_" + action, f"@{user['username']} {label}", "comment", comment_id)
                 count = conn.execute(f"SELECT COUNT(*) AS c FROM {table} WHERE comment_id=?", (comment_id,)).fetchone()["c"]
-                return self._send_json({{"like": {{"liked": active, "likes_count": count}}, "save": {{"saved": active}}, "repost": {{"reposted": active, "reposts_count": count}}}[action])
+                payload = {"like": {"liked": active, "likes_count": count}, "save": {"saved": active}, "repost": {"reposted": active, "reposts_count": count}}[action]
+                return self._send_json(payload)
 
         # Add Comment or a reply to a specific comment
         m = re.match(r"^/api/posts/([^/]+)/comments$", path)
@@ -1531,6 +1532,8 @@ class TikkHandler(BaseHTTPRequestHandler):
             cat, priority = classify_report_priority(category_in, f"{reason} {details}")
             rid = new_id("rpt")
             with db_tx() as conn:
+                if t_type == "comment" and not conn.execute("SELECT 1 FROM comments WHERE id=?", (t_id,)).fetchone():
+                    return self._send_json({"error": "Comment not found"}, 404)
                 conn.execute(
                     "INSERT INTO reports (id, reporter_id, target_type, target_id, reason, category, priority, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (rid, user["id"], t_type, t_id, reason, cat, priority, details, now_ts()),
