@@ -16,10 +16,22 @@ window.TikkAPI = (() => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     let res;
-    try {
-      res = await fetch(apiUrl(path), Object.assign({}, options, { headers, signal: controller.signal }));
-    } finally {
-      clearTimeout(timer);
+    const method = String(options.method || "GET").toUpperCase();
+    const maxAttempts = method === "GET" ? 3 : 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        res = await fetch(apiUrl(path), Object.assign({}, options, { headers, signal: controller.signal }));
+      } catch (err) {
+        if (attempt + 1 >= maxAttempts) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+        continue;
+      } finally {
+        clearTimeout(timer);
+      }
+      if (![502, 503, 504].includes(res.status) || attempt + 1 >= maxAttempts) break;
+      await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
     }
     let data = {};
     try {
