@@ -1010,18 +1010,32 @@
       const comment = comments.find((c) => String(c.id) === String(card.dataset.commentCard));
       if (comment) showActionMenu(comment);
     });
+    let longPressStart = null;
     list.addEventListener("touchstart", (event) => {
       const card = event.target.closest("[data-comment-card]");
-      if (!card) return;
+      if (!card || !event.touches || event.touches.length !== 1) return;
       longPressHandled = false;
       clearTimeout(longPressTimer);
+      longPressStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
       longPressTimer = setTimeout(() => {
         longPressHandled = true;
         const comment = comments.find((c) => String(c.id) === String(card.dataset.commentCard));
         if (comment) showActionMenu(comment);
       }, 560);
     }, { passive: true });
-    ["touchend", "touchmove", "touchcancel"].forEach((name) => list.addEventListener(name, () => clearTimeout(longPressTimer), { passive: true }));
+    list.addEventListener("touchmove", (event) => {
+      if (!longPressStart || !event.touches || !event.touches.length) return;
+      const dx = event.touches[0].clientX - longPressStart.x;
+      const dy = event.touches[0].clientY - longPressStart.y;
+      if (Math.hypot(dx, dy) > 10) {
+        clearTimeout(longPressTimer);
+        longPressStart = null;
+      }
+    }, { passive: true });
+    ["touchend", "touchcancel"].forEach((name) => list.addEventListener(name, () => {
+      clearTimeout(longPressTimer);
+      longPressStart = null;
+    }, { passive: true }));
 
     $("#cmt-replying").onclick = (event) => {
       if (event.target.closest("#cmt-cancel-reply")) clearReplyTarget();
