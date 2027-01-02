@@ -13,8 +13,6 @@ window.TikkAPI = (() => {
     const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
     const tok = getToken();
     if (tok) headers["Authorization"] = `Bearer ${tok}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
     let res;
     const method = String(options.method || "GET").toUpperCase();
     const maxAttempts = method === "GET" ? 3 : 1;
