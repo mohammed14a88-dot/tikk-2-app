@@ -420,3 +420,18 @@ textarea { resize: vertical; min-height: 70px; }
   border-color: var(--cyan);
   color: var(--cyan);
 }
+
+
+/* Native-like touch behavior: prevent accidental selection on app controls. */
+.app-shell, .app-shell * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.app-shell input, .app-shell textarea, .app-shell select,
+.app-shell [contenteditable="true"], .app-shell .allow-select,
+.app-shell .selectable-text {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}

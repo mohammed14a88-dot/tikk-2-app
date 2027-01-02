@@ -207,7 +207,7 @@ def run_tests():
             st, safety_nude_user = req("/api/auth/register", "POST", {"email": "safety-nude@example.com", "username": "safety_nude", "password": "password123"})
             assert st == 201, safety_nude_user
             st, bad_nude = req("/api/posts", "POST", {"media_type": "video", "media_url": "https://example.com/v.mp4", "caption": "فيديو اباحي جديد"}, safety_nude_user["token"])
-            assert st == 400 and bad_nude.get("code") == "POLICY_VIOLATION" and bad_nude.get("severity") == "high", bad_nude
+            assert st == 403 and bad_nude.get("code") == "ACCOUNT_BANNED" and bad_nude.get("banned") is True and bad_nude.get("severity") == "high", bad_nude
 
             st, safety_comment_user = req("/api/auth/register", "POST", {"email": "safety-comment@example.com", "username": "safety_comment", "password": "password123"})
             assert st == 201, safety_comment_user

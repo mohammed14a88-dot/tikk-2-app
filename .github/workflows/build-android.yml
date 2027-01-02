@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master, tikk-web ]
+  pull_request:
+    branches: [ main ]
 
 permissions:
   contents: write
@@ -28,7 +30,6 @@ jobs:
           java-version: 21
 
       - name: Run backend API regression tests
-        continue-on-error: true
         run: python3 tests/test_api.py
 
       - name: Validate frontend JavaScript syntax
@@ -367,6 +368,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish Android APK for direct download
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -18,12 +18,24 @@
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const CACHE_USER_KEY = "tikk_cached_user";
+  function cacheCurrentUser(user) {
+    if (!user) return;
+    try { localStorage.setItem(CACHE_USER_KEY, JSON.stringify(user)); } catch (_) {}
+  }
+  function readCachedUser() {
+    try {
+      const raw = localStorage.getItem(CACHE_USER_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) { return null; }
+  }
 
   window.tikkGoogleCredential = async (response) => {
     try {
       const res = await API.oauth("google", response.credential);
       API.setToken(res.token);
       state.user = res.user;
+      cacheCurrentUser(state.user);
       toast("تم تسجيل الدخول بحساب Google");
       renderProfile();
     } catch (err) {
@@ -1010,18 +1022,32 @@
       const comment = comments.find((c) => String(c.id) === String(card.dataset.commentCard));
       if (comment) showActionMenu(comment);
     });
+    let longPressStart = null;
     list.addEventListener("touchstart", (event) => {
       const card = event.target.closest("[data-comment-card]");
-      if (!card) return;
+      if (!card || !event.touches || event.touches.length !== 1) return;
       longPressHandled = false;
       clearTimeout(longPressTimer);
+      longPressStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
       longPressTimer = setTimeout(() => {
         longPressHandled = true;
         const comment = comments.find((c) => String(c.id) === String(card.dataset.commentCard));
         if (comment) showActionMenu(comment);
       }, 560);
     }, { passive: true });
-    ["touchend", "touchmove", "touchcancel"].forEach((name) => list.addEventListener(name, () => clearTimeout(longPressTimer), { passive: true }));
+    list.addEventListener("touchmove", (event) => {
+      if (!longPressStart || !event.touches || !event.touches.length) return;
+      const dx = event.touches[0].clientX - longPressStart.x;
+      const dy = event.touches[0].clientY - longPressStart.y;
+      if (Math.hypot(dx, dy) > 10) {
+        clearTimeout(longPressTimer);
+        longPressStart = null;
+      }
+    }, { passive: true });
+    ["touchend", "touchcancel"].forEach((name) => list.addEventListener(name, () => {
+      clearTimeout(longPressTimer);
+      longPressStart = null;
+    }, { passive: true }));
 
     $("#cmt-replying").onclick = (event) => {
       if (event.target.closest("#cmt-cancel-reply")) clearReplyTarget();
@@ -1443,6 +1469,7 @@
           const res = await API.login({ email, password });
           API.setToken(res.token);
           state.user = res.user;
+          cacheCurrentUser(state.user);
           toast("تم تسجيل الدخول بنجاح");
           renderProfile();
         } catch (err) {
@@ -1469,6 +1496,7 @@
           const res = await API.register({ email, username, password, language: getLang() });
           API.setToken(res.token);
           state.user = res.user;
+          cacheCurrentUser(state.user);
           toast("تم إنشاء حسابك بنجاح");
           renderProfile();
         } catch (err) {
@@ -1942,11 +1970,15 @@
       API.setToken(tok);
       const res = await API.me();
       state.user = res.user;
+      cacheCurrentUser(state.user);
       renderProfile();
       toast("تم تسجيل الدخول بحساب Google بنجاح!");
     } catch (e) {
-      API.setToken("");
-      toast("تعذّر إكمال جلسة Google، حاول مرة ثانية");
+      if (e && e.status === 401) {
+        API.setToken("");
+        localStorage.removeItem(CACHE_USER_KEY);
+      }
+      toast("تعذّر التحقق من جلسة Google حالياً، حاول مرة ثانية");
     }
   };
 
@@ -1971,11 +2003,18 @@
       }
     } catch (_) {}
     if (API.getToken()) {
+      state.user = readCachedUser();
       try {
         const res = await API.me();
         state.user = res.user;
-      } catch (_) {
-        API.setToken("");
+        cacheCurrentUser(state.user);
+      } catch (err) {
+        // Keep the stored session on temporary network or server failures.
+        if (err && err.status === 401) {
+          API.setToken("");
+          state.user = null;
+          localStorage.removeItem(CACHE_USER_KEY);
+        }
       }
     }
 

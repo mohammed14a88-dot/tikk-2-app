@@ -3,7 +3,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("TIKK_DATA_DIR", str(BASE_DIR / "data")))
-UPLOADS_DIR = DATA_DIR / "uploads"
+UPLOADS_DIR = Path(os.environ.get("TIKK_UPLOADS_DIR", str(DATA_DIR / "uploads")))
 DB_PATH = Path(os.environ.get("TIKK_DB_PATH", str(DATA_DIR / "tikk.db")))
 
 HOST = os.environ.get("TIKK_HOST", "0.0.0.0")

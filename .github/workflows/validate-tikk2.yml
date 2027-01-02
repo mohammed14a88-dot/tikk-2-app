@@ -1,0 +1,31 @@
+name: Validate Tikk 2 changes
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile backend
+        run: python -m compileall -q backend
+      - name: Run backend API regression tests
+        run: python tests/test_api.py
+      - name: Validate frontend JavaScript
+        run: |
+          for file in frontend/js/*.js; do
+            node --check "$file"
+          done
+
