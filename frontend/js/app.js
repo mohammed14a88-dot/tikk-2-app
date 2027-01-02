@@ -17,13 +17,25 @@
   };
 
   const $ = (sel) => document.querySelector(sel);
-  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const $ = (sel) => Array.from(document.querySelectorAll(sel));
+  const CACHE_USER_KEY = "tikk_cached_user";
+  function cacheCurrentUser(user) {
+    if (!user) return;
+    try { localStorage.setItem(CACHE_USER_KEY, JSON.stringify(user)); } catch (_) {}
+  }
+  function readCachedUser() {
+    try {
+      const raw = localStorage.getItem(CACHE_USER_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) { return null; }
+  }
 
   window.tikkGoogleCredential = async (response) => {
     try {
       const res = await API.oauth("google", response.credential);
       API.setToken(res.token);
       state.user = res.user;
+      cacheCurrentUser(state.user);
       toast("تم تسجيل الدخول بحساب Google");
       renderProfile();
     } catch (err) {
@@ -1457,6 +1469,7 @@
           const res = await API.login({ email, password });
           API.setToken(res.token);
           state.user = res.user;
+          cacheCurrentUser(state.user);
           toast("تم تسجيل الدخول بنجاح");
           renderProfile();
         } catch (err) {
@@ -1483,6 +1496,7 @@
           const res = await API.register({ email, username, password, language: getLang() });
           API.setToken(res.token);
           state.user = res.user;
+          cacheCurrentUser(state.user);
           toast("تم إنشاء حسابك بنجاح");
           renderProfile();
         } catch (err) {
@@ -1956,11 +1970,15 @@
       API.setToken(tok);
       const res = await API.me();
       state.user = res.user;
+      cacheCurrentUser(state.user);
       renderProfile();
       toast("تم تسجيل الدخول بحساب Google بنجاح!");
     } catch (e) {
-      API.setToken("");
-      toast("تعذّر إكمال جلسة Google، حاول مرة ثانية");
+      if (e && e.status === 401) {
+        API.setToken("");
+        localStorage.removeItem(CACHE_USER_KEY);
+      }
+      toast("تعذّر التحقق من جلسة Google حالياً، حاول مرة ثانية");
     }
   };
 
@@ -1985,11 +2003,18 @@
       }
     } catch (_) {}
     if (API.getToken()) {
+      state.user = readCachedUser();
       try {
         const res = await API.me();
         state.user = res.user;
-      } catch (_) {
-        API.setToken("");
+        cacheCurrentUser(state.user);
+      } catch (err) {
+        // Keep the stored session on temporary network or server failures.
+        if (err && err.status === 401) {
+          API.setToken("");
+          state.user = null;
+          localStorage.removeItem(CACHE_USER_KEY);
+        }
       }
     }
 
