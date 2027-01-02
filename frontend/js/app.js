@@ -17,7 +17,7 @@
   };
 
   const $ = (sel) => document.querySelector(sel);
-  const $ = (sel) => Array.from(document.querySelectorAll(sel));
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const CACHE_USER_KEY = "tikk_cached_user";
   function cacheCurrentUser(user) {
     if (!user) return;
