@@ -306,37 +306,58 @@ class TikkHandler(BaseHTTPRequestHandler):
             mime = "video/quicktime"
         elif not mime:
             mime = "application/octet-stream"
-        data = file_path.read_bytes()
-        total = len(data)
-        range_hdr = self.headers.get("Range")
-        ctype = f"{mime}; charset=utf-8" if mime.startswith("text/") or mime == "application/javascript" else mime
-        if range_hdr and range_hdr.startswith("bytes="):
+
+        total = file_path.stat().st_size
+        range_hdr = self.headers.get("Range", "")
+        start, end, status = 0, max(0, total - 1), 200
+        if range_hdr.startswith("bytes=") and total:
             try:
-                spec = range_hdr.split("=", 1)[1].split(",", 1)[0].strip()
-                s_str, e_str = spec.split("-", 1)
-                start = int(s_str) if s_str else 0
-                end = int(e_str) if e_str else total - 1
-                start = max(0, min(start, total - 1))
-                end = max(start, min(end, total - 1))
-                chunk = data[start : end + 1]
-                self.send_response(206)
-                self.send_header("Content-Type", ctype)
+                spec = range_hdr[6:].split(",", 1)[0].strip()
+                first, last = spec.split("-", 1)
+                if not first:
+                    suffix_length = int(last)
+                    if suffix_length <= 0:
+                        raise ValueError("Invalid suffix range")
+                    start = max(0, total - suffix_length)
+                else:
+                    start = int(first)
+                end = int(last) if last else total - 1
+                if start < 0 or start >= total or end < start:
+                    raise ValueError("Range outside file")
+                end = min(end, total - 1)
+                status = 206
+            except (TypeError, ValueError):
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{total}")
                 self.send_header("Accept-Ranges", "bytes")
-                self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
-                self.send_header("Content-Length", str(len(chunk)))
                 self._set_security_headers()
                 self.end_headers()
-                self.wfile.write(chunk)
                 return
-            except Exception:
-                pass
-        self.send_response(200)
+
+        ctype = f"{mime}; charset=utf-8" if mime.startswith("text/") or mime == "application/javascript" else mime
+        length = max(0, end - start + 1)
+        self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Length", str(total))
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
         self._set_security_headers()
         self.end_headers()
-        self.wfile.write(data)
+
+        try:
+            with file_path.open("rb") as media_file:
+                media_file.seek(start)
+                remaining = length
+                while remaining:
+                    chunk = media_file.read(min(64 * 1024, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            # The client may stop buffering when the user swipes to another video.
+            return
 
     def do_OPTIONS(self):
         self.send_response(204)
