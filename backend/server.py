@@ -997,7 +997,7 @@ class TikkHandler(BaseHTTPRequestHandler):
                     "open_reports": conn.execute("SELECT COUNT(*) AS c FROM reports WHERE status='open'").fetchone()["c"],
                     "critical_reports": conn.execute("SELECT COUNT(*) AS c FROM reports WHERE status='open' AND priority='critical'").fetchone()["c"],
                     "open_appeals": conn.execute("SELECT COUNT(*) AS c FROM appeals WHERE status='open'").fetchone()["c"],
-                    "auto_blocks": conn.execute("SELECT COUNT(*) AS c FROM moderation_logs WHERE actor_role='auto_ai' AND action='auto_block'").fetchone()["c"],
+                    "auto_blocks": conn.execute("SELECT COUNT(*) AS c FROM moderation_logs WHERE actor_role='auto_ai' AND action IN ('auto_block', 'auto_ban_user')").fetchone()["c"],
                     "live_rooms": conn.execute("SELECT COUNT(*) AS c FROM live_rooms WHERE status='live'").fetchone()["c"],
                 }
                 reports = [
