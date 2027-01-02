@@ -46,7 +46,7 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android @capgo/capacitor-social-login @capacitor/browser @capacitor/app
           npm install --save-dev esbuild
           if [ ! -f capacitor.config.json ]; then cp android-config/capacitor.config.json capacitor.config.json; fi
-          npx cap add android
+          if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
       - name: Build debug APK
         working-directory: android
